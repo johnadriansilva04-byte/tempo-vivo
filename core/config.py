@@ -40,6 +40,10 @@ class LLMConfig(BaseModel):
     max_steps: int = 12
     local_only: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
+    # Ordered fallback brains tried when the primary provider fails
+    # (401, 429 quota, 5xx, timeout). Names: groq, gemini, openrouter.
+    # Each needs its API key stored (env <NAME>_API_KEY or Credential Manager).
+    fallbacks: List[str] = Field(default_factory=list)
 
 
 class VoiceConfig(BaseModel):

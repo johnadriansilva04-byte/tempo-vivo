@@ -6,8 +6,11 @@ provider = "cloudflare"
 # Preencha com seu Account ID da Cloudflare (dashboard -> lado direito da página inicial)
 # ou deixe base_url completo aqui. A API key vai no Credential Manager (ver README).
 base_url = "https://api.cloudflare.com/client/v4/accounts/5123773a9dbba0599ba001539d5c3cbe/ai/v1"
-fast = "@cf/meta/llama-3.1-8b-instruct"
-smart = "@cf/meta/llama-3.1-8b-instruct"
+fast = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+smart = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Se o cerebro principal falhar (cota, erro, timeout), tenta nestes,
+# nesta ordem. Cada um precisa da chave gravada no Credential Manager.
+fallbacks = ["groq", "gemini", "openrouter"]
 local = "qwen2.5:7b-instruct"
 max_steps = 12
 local_only = false

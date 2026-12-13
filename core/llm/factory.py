@@ -55,7 +55,52 @@ def create_llm_client(config: Optional[WinnyConfig] = None):
 
         api_key = cfg.llm.api_key or cfg.get_api_key(provider)
         logger.info("creating_openai_compatible_client", provider=provider, base_url=base_url)
-        return OpenAICompatibleClient(base_url=base_url, api_key=api_key)
+        primary = OpenAICompatibleClient(base_url=base_url, api_key=api_key)
+
+        # Optional fallback chain: if the primary provider fails before
+        # emitting content (bad key, quota exhausted, 5xx), the next
+        # configured provider with a stored API key takes over.
+        from llm.fallback import FALLBACK_PROVIDERS, FallbackLLMClient, ProviderSlot
+
+        slots = [
+            ProviderSlot(
+                name=provider,
+                client=primary,
+                fast_model=cfg.llm.fast,
+                smart_model=cfg.llm.smart,
+            )
+        ]
+        for fb_name in getattr(cfg.llm, "fallbacks", []) or []:
+            spec = FALLBACK_PROVIDERS.get(fb_name.strip().lower())
+            if not spec:
+                logger.warning("llm_fallback_unknown_provider", provider=fb_name)
+                continue
+            fb_key = cfg.get_api_key(spec["key_service"])
+            if not fb_key:
+                logger.info(
+                    "llm_fallback_skipped_no_key",
+                    provider=fb_name,
+                    key_service=spec["key_service"],
+                )
+                continue
+            slots.append(
+                ProviderSlot(
+                    name=fb_name.strip().lower(),
+                    client=OpenAICompatibleClient(
+                        base_url=spec["base_url"], api_key=fb_key
+                    ),
+                    fast_model=spec["model"],
+                    smart_model=spec["model"],
+                )
+            )
+
+        if len(slots) > 1:
+            logger.info(
+                "creating_fallback_llm_client",
+                chain=[s.name for s in slots],
+            )
+            return FallbackLLMClient(slots, smart_marker=cfg.llm.smart)
+        return primary
 
     logger.info("creating_claude_client")
     return ClaudeClient(api_key=cfg.get_api_key("anthropic"))
