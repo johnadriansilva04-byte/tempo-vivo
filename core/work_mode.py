@@ -66,6 +66,7 @@ TRABALHO_ALIASES.update({
     "supa": 2, "supa base": 2,
     "versel": 3, "verssel": 3,
     "cloud": 4, "cloud flare": 4, "nuvem": 4,
+    "clouji": 4, "clody": 4, "cloudy": 4, "clau": 4, "claud": 4,
     "oraculo": 5,
 })
 # lazer aliases: same builder but indexes restart at 0 for its own list
@@ -81,7 +82,15 @@ LAZER_ALIASES.update({
     "twitch": 3,
 })
 
-_MODE_RE = re.compile(r"\bmodos?\s+(?:de\s+|do\s+)?(trabalho|lazer|trampo|folga)\b")
+# Whisper mishears "modo" constantly (moto, modelo, modos...).
+_MODE_RE = re.compile(
+    r"\b(?:modos?|motos?|modelos?|modelhos?|modes?)[\s,]+(?:de\s+|do\s+)?(trabalho|lazer|trampo|folga)\b"
+)
+# "nome de trabalho" only counts at the very start — mid-sentence
+# "qual o nome de trabalho" is a question, not a trigger.
+_MODE_MISHEAR_RE = re.compile(
+    r"^\s*(?:nome|moto|modelo|modos?)\s+de\s+(trabalho|lazer|trampo|folga)\b"
+)
 _INTENT_RE = re.compile(
     r"\b(?:ativa\w*|inicia\w*|iniciar|entrar?|entrar\s+em|abr\w+|bot\w+|coloc\w+|ponh\w+|lig\w+|modo)\b"
 )
@@ -167,7 +176,7 @@ def handle(text: str) -> Optional[str]:
     skel = _skeleton(text)
 
     # ---- 1. explicit mode trigger ----
-    m = _MODE_RE.search(skel)
+    m = _MODE_RE.search(skel) or _MODE_MISHEAR_RE.search(skel)
     if m:
         raw_mode = m.group(1)
         mode = "trabalho" if raw_mode in ("trabalho", "trampo") else "lazer"

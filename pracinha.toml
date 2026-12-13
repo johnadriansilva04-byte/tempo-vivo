@@ -6,15 +6,15 @@ provider = "cloudflare"
 # Preencha com seu Account ID da Cloudflare (dashboard -> lado direito da página inicial)
 # ou deixe base_url completo aqui. A API key vai no Credential Manager (ver README).
 base_url = "https://api.cloudflare.com/client/v4/accounts/5123773a9dbba0599ba001539d5c3cbe/ai/v1"
-fast = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-smart = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+fast = "@cf/meta/llama-3.1-8b-instruct"
+smart = "@cf/meta/llama-3.1-8b-instruct"
 local = "qwen2.5:7b-instruct"
 max_steps = 12
 local_only = false
 ollama_base_url = "http://127.0.0.1:11434"
 
 [voice]
-wake_word = "pracinha, bracinha, prasinha, placinha, praçinha, sentido pra cima"
+wake_word = "pracinha, bracinha, prasinha, placinha, praçinha, sentido pra cima, pra cima"
 # Codigos de radio: precisam vir junto com o nome ("Câmbio-3, Pracinha, ...")
 radio_codes = ["cambio-3", "cambio-7", "cambio-13"]
 wake_mode = "continuous"  # "ptt" = aperte o gatilho pra falar; "continuous" = escuta "Pracinha" o tempo todo
@@ -23,7 +23,7 @@ ptt_hotkey = "Ctrl+Shift+Space"
 # "tiny" = rápido no CPU (recomendado). "small"/"base" = melhor qualidade, mais lento.
 stt_model = "tiny"
 stt_compute_type = "auto"
-stt_cpu_threads = 0
+stt_cpu_threads = 4
 stt_beam_size = 1
 vad_silence_ms = 800
 vad_threshold = 0.6

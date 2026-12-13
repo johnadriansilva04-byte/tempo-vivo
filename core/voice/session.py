@@ -12,6 +12,7 @@ Coordinates:
 
 import asyncio
 import threading
+import time
 from typing import Any, Callable, Coroutine, Dict, Optional
 import numpy as np
 import structlog
@@ -204,7 +205,7 @@ class VoiceSession:
                 self._ptt_buffer.clear()
 
         # Never drop speech: the queue serialises turns and keeps the latest one.
-        self._turn_queue.submit((accumulated_speech, was_ptt))
+        self._turn_queue.submit((accumulated_speech, was_ptt, time.monotonic()))
 
         if was_ptt:
             # Close the one-shot mic right away, but never join the audio
@@ -269,9 +270,21 @@ class VoiceSession:
     # Speech Turn Processing & TTS Output
     # -------------------------------------------------------------------------
 
-    def _process_speech_turn(self, audio: np.ndarray, is_ptt: bool = False) -> None:
+    def _process_speech_turn(self, audio: np.ndarray, is_ptt: bool = False, queued_at: Optional[float] = None) -> None:
         """Transcribe speech, validate wake word, run orchestrator, and stream TTS."""
         if audio is None or len(audio) < 1600:  # Less than 100ms
+            self._safe_dispatch({"type": "mascot", "state": "idle"})
+            return
+
+        # Stale-turn guard: ambient noise keeps feeding the queue while a
+        # turn is busy. A non-PTT utterance older than 15s is almost
+        # certainly outdated — transcribing it just deepens the backlog.
+        if (
+            not is_ptt
+            and queued_at is not None
+            and time.monotonic() - queued_at > 15.0
+        ):
+            logger.info("voice_turn_stale_dropped", age_s=round(time.monotonic() - queued_at, 1))
             self._safe_dispatch({"type": "mascot", "state": "idle"})
             return
 
