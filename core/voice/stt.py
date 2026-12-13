@@ -18,6 +18,12 @@ from typing import Optional
 import numpy as np
 import structlog
 
+# The model is already cached locally — never let huggingface_hub hit the
+# network on load. A stalled hub check is what made model loading take
+# ~3 minutes instead of ~3 seconds.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 logger = structlog.get_logger("winny.voice.stt")
 
 DEFAULT_INITIAL_PROMPT = (

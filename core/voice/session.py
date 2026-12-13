@@ -298,6 +298,19 @@ class VoiceSession:
 
             logger.info("voice_transcribed_text", text=raw_text)
 
+            # Hallucination guard: whisper loops on noise/TV produce
+            # repeated-word garbage. Skip before it burns a turn.
+            _words = [w.strip(".,!?;:").lower() for w in raw_text.split()]
+            _words = [w for w in _words if w]
+            if len(_words) >= 5:
+                from collections import Counter
+                _top = Counter(_words).most_common(1)[0]
+                if _top[1] / len(_words) > 0.45:
+                    logger.info("voice_transcription_hallucination_skipped", text=raw_text[:80])
+                    self._is_processing_turn = False
+                    self._safe_dispatch({"type": "mascot", "state": "idle"})
+                    return
+
             # 2. Check wake word / PTT acceptance
             is_accepted, command_text = self.wake_manager.check_text_wake_word(raw_text, is_ptt=is_ptt)
             if not is_accepted:

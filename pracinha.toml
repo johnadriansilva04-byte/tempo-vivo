@@ -14,7 +14,7 @@ local_only = false
 ollama_base_url = "http://127.0.0.1:11434"
 
 [voice]
-wake_word = "pracinha, sentido pra cima"
+wake_word = "pracinha, bracinha, prasinha, placinha, praçinha, sentido pra cima"
 # Codigos de radio: precisam vir junto com o nome ("Câmbio-3, Pracinha, ...")
 radio_codes = ["cambio-3", "cambio-7", "cambio-13"]
 wake_mode = "continuous"  # "ptt" = aperte o gatilho pra falar; "continuous" = escuta "Pracinha" o tempo todo
@@ -26,7 +26,7 @@ stt_compute_type = "auto"
 stt_cpu_threads = 0
 stt_beam_size = 1
 vad_silence_ms = 800
-vad_threshold = 0.5
+vad_threshold = 0.6
 tts_voice = "pt-BR-FranciscaNeural"
 tts_engine = "edge"
 tts_pitch = "+0Hz"
