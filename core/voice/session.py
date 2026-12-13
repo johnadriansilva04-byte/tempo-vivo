@@ -18,6 +18,7 @@ import structlog
 
 from orchestrator import AgentOrchestrator
 from direct_commands import match_direct_command
+import work_mode
 from voice.audio import AudioInputManager
 from voice.stt import WhisperTranscriber
 from voice.turn_queue import SerialTurnQueue
@@ -300,10 +301,17 @@ class VoiceSession:
             # 2. Check wake word / PTT acceptance
             is_accepted, command_text = self.wake_manager.check_text_wake_word(raw_text, is_ptt=is_ptt)
             if not is_accepted:
-                logger.info("voice_command_rejected_by_wakeword", text=raw_text)
-                self._is_processing_turn = False
-                self._safe_dispatch({"type": "mascot", "state": "idle"})
-                return
+                # While a mode flow is pending ("modo trabalho" -> she asked
+                # which tools), answers don't need the wake word again.
+                if work_mode.is_pending() and raw_text.strip():
+                    is_accepted = True
+                    command_text = raw_text.strip()
+                    logger.info("voice_pending_mode_answer", text=command_text)
+                else:
+                    logger.info("voice_command_rejected_by_wakeword", text=raw_text)
+                    self._is_processing_turn = False
+                    self._safe_dispatch({"type": "mascot", "state": "idle"})
+                    return
 
             # If accepted but user spoke only the wake word ("Hey Winny!", "Winny")
             if not command_text.strip():
@@ -357,7 +365,21 @@ class VoiceSession:
             self._safe_dispatch(msg)
 
         try:
-            # 0. Fast path: direct commands skip the LLM entirely
+            # 0a. Mode flow ("modo trabalho"/"modo lazer") — deterministic
+            mode_reply = work_mode.handle(command_text)
+            if mode_reply is not None:
+                logger.info("work_mode_reply", text=mode_reply)
+                await emit_to_ws({"type": "assistant_delta", "payload": {"text": mode_reply}})
+                for sentence in self._sentence_splitter.feed(mode_reply):
+                    self.tts_player.feed_sentence(sentence)
+                for sentence in self._sentence_splitter.flush():
+                    self.tts_player.feed_sentence(sentence)
+                self.tts_player.finish()
+                self.wake_manager.mark_interaction()
+                await emit_to_ws({"type": "assistant_done", "payload": {}})
+                return
+
+            # 0b. Fast path: direct commands skip the LLM entirely
             direct = match_direct_command(command_text)
             if direct is not None:
                 logger.info("direct_command_matched", tool=direct.tool, text=command_text)

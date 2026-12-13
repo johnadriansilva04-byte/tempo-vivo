@@ -52,41 +52,28 @@ export const App: React.FC = () => {
     }
   }, [setCursorPos]);
 
-  // ---- Window management per presence mode ----
-  // presence: fullscreen transparent overlay, click-through, giant eye
-  // compact:  small corner widget with cobra / mini-eye
-  // onboarding: large centered window for first-run setup
-  // ?presence=1 forces the fullscreen form (useful for design previews).
-  const forcePresence =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("presence") === "1";
-  const isPresence = presenceMode === "presence" || forcePresence;
-
-  // The transparent window must never swallow desktop clicks. Presence is
-  // fully click-through; compact mode only captures the mouse over controls.
-  useClickThrough(isOnboardingOpen ? "capture" : isPresence ? "through" : "hover");
+  // ---- Window management ----
+  // The fullscreen face lives in the dedicated wallpaper window behind
+  // all apps. This window is always the small corner widget (or the
+  // onboarding card on first run) — it never takes over the screen.
+  useClickThrough(isOnboardingOpen ? "capture" : "hover");
 
   useEffect(() => {
-    if (isPresence) {
-      invoke("set_presence_fullscreen", { enabled: true }).catch(() => {});
-      invoke("set_window_bounds", { width: 0, height: 0, position: "fullscreen" }).catch(() => {});
-    } else if (isOnboardingOpen) {
-      invoke("set_presence_fullscreen", { enabled: false }).catch(() => {});
+    if (isOnboardingOpen) {
       // near-fullscreen centered card for setup
       invoke("set_window_bounds", { width: 900, height: 760, position: "center" }).catch(() => {});
     } else {
-      invoke("set_presence_fullscreen", { enabled: false }).catch(() => {});
       const size = isChatOpen || isMessageBoxOpen ? { w: 480, h: 720 } : { w: 280, h: 340 };
       invoke("set_window_bounds", { width: size.w, height: size.h, position: "bottom_right" }).catch(() => {});
     }
-  }, [isPresence, isChatOpen, isMessageBoxOpen, isOnboardingOpen]);
+  }, [isChatOpen, isMessageBoxOpen, isOnboardingOpen]);
 
-  // Desktop wallpaper layer: face behind apps + small edge widget on top.
-  // Hidden while the fullscreen presence form is showing (avoids a double face).
+  // Desktop wallpaper layer: permanent — face + green code rain behind
+  // every app window, click-through, never closes on its own.
   useEffect(() => {
     localStorage.setItem("pracinha_wallpaper", String(wallpaperMode));
-    invoke("set_wallpaper_mode", { enabled: wallpaperMode && !isPresence }).catch(() => {});
-  }, [wallpaperMode, isPresence]);
+    invoke("set_wallpaper_mode", { enabled: wallpaperMode }).catch(() => {});
+  }, [wallpaperMode]);
 
   // Connect to sidecar supervisor & poll status
   useEffect(() => {
@@ -285,17 +272,6 @@ export const App: React.FC = () => {
     if (isMessageBoxOpen) handleMessageBoxCollapse();
     else handleOpenMessageBox();
   };
-
-  // ================= FULLSCREEN PRESENCE: the giant eye =================
-  if (isPresence) {
-    return (
-      <div className="pracinha-presence">
-        <PracinhaFace cursor={cursorPos} />
-        {/* discreet exit hint */}
-        <div className="presence-hint">mexa o mouse para a Pracinha se recolher</div>
-      </div>
-    );
-  }
 
   // ================= COMPACT: corner widget =================
   return (

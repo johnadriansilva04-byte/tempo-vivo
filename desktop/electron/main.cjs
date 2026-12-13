@@ -2,7 +2,7 @@
 // Supervises the Python sidecar (core/main.py) and owns the transparent
 // always-on-top overlay window.
 
-const { app, BrowserWindow, ipcMain, screen, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, nativeImage, globalShortcut } = require("electron");
 const { spawn } = require("child_process");
 const path = require("path");
 const crypto = require("crypto");
@@ -17,6 +17,7 @@ const CORE_DIR = app.isPackaged
 
 let mainWindow = null;
 let wallpaperWindow = null;
+let wallpaperKeepBottomTimer = null;
 let sidecar = null;
 let sidecarInfo = { port: 0, token: "", status: "initializing" };
 let cursorPollTimer = null;
@@ -183,7 +184,7 @@ function createWallpaperWindow() {
     width: b.width,
     height: b.height,
     frame: false,
-    transparent: true,
+    transparent: false,
     hasShadow: false,
     alwaysOnTop: false,
     skipTaskbar: true,
@@ -194,7 +195,7 @@ function createWallpaperWindow() {
     maximizable: false,
     fullscreenable: false,
     show: false,
-    backgroundColor: "#00000000",
+    backgroundColor: "#04070d",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -222,8 +223,18 @@ function createWallpaperWindow() {
       try { wallpaperWindow.moveBottom(); } catch (_) {}
     }
   });
+  // Re-assert bottom z-order periodically so no app ever ends up under her.
+  wallpaperKeepBottomTimer = setInterval(() => {
+    if (wallpaperWindow && !wallpaperWindow.isDestroyed()) {
+      try { wallpaperWindow.moveBottom(); } catch (_) {}
+    }
+  }, 4000);
   wallpaperWindow.on("closed", () => {
     wallpaperWindow = null;
+    if (wallpaperKeepBottomTimer) {
+      clearInterval(wallpaperKeepBottomTimer);
+      wallpaperKeepBottomTimer = null;
+    }
   });
 }
 
@@ -291,6 +302,10 @@ function registerVoiceHotkey() {
 }
 
 app.whenReady().then(() => {
+  // Pracinha is a companion: she boots with Windows once packaged.
+  if (app.isPackaged) {
+    try { app.setLoginItemSettings({ openAtLogin: true }); } catch (_) {}
+  }
   startSidecar();
   createWindow();
   registerVoiceHotkey();

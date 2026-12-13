@@ -57,20 +57,18 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
     const U = Math.min(width, height);
     const cx = width / 2;
     const cy = height * (wallpaper ? 0.5 : 0.47);
-    const scale = wallpaper ? 0.85 : 1;
-    const opacity = wallpaper ? 0.8 : 0.95;
+    const scale = wallpaper ? 1.0 : 1;
+    const opacity = wallpaper ? 0.95 : 0.95;
 
-    const EYE_COLS = 34;
-    const MOUTH_COLS = 56;
-    const eyeHalfW = U * 0.085 * scale;
-    const eyeH = U * 0.021 * scale; // thin line, not a lens
-    const eyeDX = U * 0.155 * scale;
-    const mouthHalfW = U * 0.2 * scale;
-    const mouthH = U * 0.023 * scale;
+    const eyeHalfW = U * 0.075 * scale;
+    const eyeDX = U * 0.16 * scale;
+    const eyeHMax = U * 0.034 * scale;
+    const mouthHalfW = U * 0.17 * scale;
+    const mouthHMax = U * 0.016 * scale;
 
     // Green code rain, wallpaper only. It lives behind the face.
     const rainFont = Math.max(10, U * 0.010);
-    const rainCols = wallpaper ? Math.min(96, Math.max(24, Math.floor(width / (rainFont * 0.95)))) : 0;
+    const rainCols = wallpaper ? Math.min(48, Math.max(16, Math.floor(width / (rainFont * 1.6)))) : 0;
     const rainGlyphs = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789";
     const rainDrops = Array.from({ length: rainCols }, () => Math.random() * (height / rainFont));
     let lastRainStep = -1;
@@ -109,7 +107,7 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
     const draw = (now: number) => {
       const dt = Math.min(0.05, (now - lastFrame) / 1000);
       lastFrame = now;
-      if (wallpaper && dt < 0.03) {
+      if (wallpaper && dt < 0.05) {
         raf = requestAnimationFrame(draw);
         return;
       }
@@ -123,6 +121,10 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
       const error = st.mascotState === "error";
 
       ctx.clearRect(0, 0, width, height);
+      if (wallpaper) {
+        ctx.fillStyle = "rgba(3,9,6,0.96)";
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // ---------- somber ember palette ----------
       const core = error ? "#ff2d55" : happy ? "#e8894f" : listening ? "#f05a3a" : "#e03a2f";
@@ -172,21 +174,19 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
           for (let c = 0; c < rainCols; c++) {
             const x = (c + 0.5) * (width / rainCols);
             const head = rainDrops[c];
-            for (let k = 0; k < 9; k++) {
+            for (let k = 0; k < 6; k++) {
               const row = head - k;
               if (row < 0) continue;
-              const alpha = (k === 0 ? 0.95 : 0.3 * (1 - k / 10)) * opacity;
-              ctx.fillStyle = `rgba(0,255,90,${alpha.toFixed(3)})`;
-              if (k === 0) {
-                ctx.shadowColor = "rgba(0,255,90,0.75)";
-                ctx.shadowBlur = 6;
-              }
+              const alpha = (k === 0 ? 0.9 : 0.22 * (1 - k / 7)) * opacity;
+              // No shadowBlur here — it is the main GPU killer on fullscreen canvas.
+              ctx.fillStyle = k === 0
+                ? `rgba(120,255,150,${alpha.toFixed(3)})`
+                : `rgba(0,220,80,${alpha.toFixed(3)})`;
               const ch = rainGlyphs[(c * 13 + Math.floor(row) * 7 + step) % rainGlyphs.length];
               ctx.fillText(ch, x, row * rainFont);
-              ctx.shadowBlur = 0;
             }
             rainDrops[c] += 0.5 + (c % 7) * 0.14;
-            if (rainDrops[c] > rows + 9) rainDrops[c] = -Math.random() * 12;
+            if (rainDrops[c] > rows + 7) rainDrops[c] = -Math.random() * 10;
           }
           ctx.textAlign = "left";
         }
@@ -210,84 +210,40 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         ctx.fillRect(cx - shadeR, cy - shadeR, shadeR * 2, shadeR * 2);
       }
 
-      // ---------- eyes: two thin frequency lines ----------
-      const eyeY = cy - U * 0.035 * scale + gaze.y;
-      const eyeColW = (eyeHalfW * 2) / EYE_COLS;
+      // ---------- eyes: two fat glowing rectangles ----------
+      const eyeY = cy - U * 0.045 * scale + gaze.y;
       ctx.globalCompositeOperation = "lighter";
 
       [-1, 1].forEach((side) => {
         const ex = cx + side * eyeDX + gaze.x;
-
-        // ECG baseline
-        ctx.globalAlpha = 0.16 * opacity;
-        ctx.strokeStyle = core;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(ex - eyeHalfW, eyeY);
-        ctx.lineTo(ex + eyeHalfW, eyeY);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-
-        for (let i = 0; i < EYE_COLS; i++) {
-          const u = (i / (EYE_COLS - 1)) * 2 - 1;
-          // Nearly flat line with tapered ends: reads as a thin eye.
-          const env = Math.pow(Math.max(0, 1 - u * u), 0.35);
-          const wave =
-            Math.sin(t * (2.2 + energy) + i * 0.55 + side * 1.7) * 0.5 +
-            Math.sin(t * 3.7 + i * 1.3) * 0.25 +
-            Math.sin(t * 0.9 + i * 0.21 + side) * 0.25;
-          const speech = speaking ? amp * (0.7 + 0.5 * Math.sin(i * 0.9 + t * 9)) : 0;
-          const h = Math.max(
-            0.8,
-            env * eyeH * breathe * energy * (0.55 + 0.45 * wave + speech * 1.1) * lid
-          );
-          const bx = ex - eyeHalfW + i * eyeColW + eyeColW / 2;
-          const heat = env * (0.5 + 0.5 * Math.sin(i * 0.7 + t * 1.4));
-          roundedBar(
-            bx, eyeY, eyeColW * 0.5, h,
-            heat > 0.72 ? hot : core,
-            Math.min(1, (0.35 + 0.5 * heat) * energy),
-            heat > 0.8 ? 10 : 5
-          );
-        }
+        const pulse = 0.8 + 0.2 * Math.sin(t * (speaking ? 8 : 1.7) + side * 2.1);
+        const shape =
+          breathe * energy * pulse *
+          (speaking ? 1 + amp * 0.8 : listening ? 1.3 : thinking ? 0.85 : 1) * lid;
+        const h = Math.max(2.5, eyeHMax * shape);
+        const w = Math.max(6, eyeHalfW * 2 * (thinking ? 0.92 : 1));
+        const heat = 0.55 + 0.45 * Math.sin(t * 1.3 + side);
+        roundedBar(
+          ex, eyeY, w, h,
+          heat > 0.7 ? hot : core,
+          Math.min(1, 0.55 + 0.4 * heat) * opacity,
+          22
+        );
+        // bright slit inside each eye
+        roundedBar(ex, eyeY, w * 0.55, Math.max(1.5, h * 0.45), hot, 0.85 * opacity, 10);
       });
 
-      // ---------- mouth: a single somber waveform ----------
-      const mouthY = cy + U * 0.11 * scale + gaze.y * 0.5;
-      const mouthColW = (mouthHalfW * 2) / MOUTH_COLS;
-      const open = listening ? 0.18 : happy ? 0.22 : thinking ? 0.12 : 0.08 + Math.sin(t * 0.7) * 0.015;
-
-      ctx.globalAlpha = 0.14 * opacity;
-      ctx.strokeStyle = core;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx - mouthHalfW, mouthY);
-      ctx.lineTo(cx + mouthHalfW, mouthY);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-
-      for (let i = 0; i < MOUTH_COLS; i++) {
-        const u = (i / (MOUTH_COLS - 1)) * 2 - 1;
-        const env = Math.pow(Math.max(0, 1 - u * u), 0.45);
-        const smile = u * u * U * 0.012 * scale;
-        const wave =
-          Math.sin(t * (2.8 + amp * 5) + i * 0.32) * 0.45 +
-          Math.sin(t * 4.6 + i * 0.71 + 1.3) * 0.25 +
-          Math.sin(t * 1.3 + i * 0.13) * 0.3;
-        const speech = speaking ? amp * (1 + 0.55 * Math.sin(i * 1.2 + t * 10)) : 0;
-        const h = Math.max(
-          0.7,
-          env * mouthH * (open * 2.0 + Math.abs(wave) * 0.35 + speech * 2.0) * breathe * energy
-        );
-        const bx = cx - mouthHalfW + i * mouthColW + mouthColW / 2;
-        const heat = env * (0.5 + 0.5 * Math.abs(Math.sin(i * 0.42 + t * 1.7)));
-        roundedBar(
-          bx, mouthY + smile, mouthColW * 0.55, h,
-          heat > 0.7 ? hot : core,
-          Math.min(1, 0.3 + 0.5 * heat) * (speaking ? 1.15 : 1),
-          heat > 0.72 ? 8 : 4
-        );
-      }
+      // ---------- mouth: separate red bar, opens with her voice ----------
+      const mouthY = cy + U * 0.12 * scale + gaze.y * 0.5;
+      const mouthPulse = speaking ? amp : listening ? 0.25 : 0.06 + Math.sin(t * 0.7) * 0.02;
+      const mh = Math.max(2, mouthHMax * (1 + mouthPulse * 7) * breathe * energy);
+      const mw = mouthHalfW * 2 * (1 + Math.sin(t * 3.1) * 0.03);
+      roundedBar(
+        cx, mouthY, mw, mh,
+        speaking ? hot : core,
+        Math.min(1, 0.5 + mouthPulse) * opacity,
+        16
+      );
       ctx.globalCompositeOperation = "source-over";
 
       // ---------- a few embers, no smoke clouds ----------

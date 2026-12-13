@@ -55,7 +55,7 @@ export const WallpaperApp: React.FC = () => {
       style={{
         position: "fixed",
         inset: 0,
-        background: "transparent",
+        background: "#04070d",
         pointerEvents: "none",
         overflow: "hidden",
       }}

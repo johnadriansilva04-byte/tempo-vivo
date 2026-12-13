@@ -142,6 +142,33 @@ abre os Maps / Gmail / Drive / Tradutor
 abre o site do Telegram / WhatsApp Web / HBO / Prime Video
 ```
 
+## 2b. Modos de vida — TRABALHO e LAZER
+
+Duas palavras juntas ligam o modo. Ela pergunta o que você quer abrir;
+você responde só com os nomes (sem precisar falar "Pracinha" de novo).
+Se a frase for uma dúvida ("me tira uma dúvida sobre modo de trabalho"),
+ela responde a dúvida e NÃO ativa o modo.
+
+```
+Pracinha, modo trabalho            → ela pergunta as ferramentas
+   resposta: github, vercel        → abre só esses dois, um por um
+   resposta: abrir todos           → abre o catálogo inteiro, escalonado
+   resposta: cancela               → desiste do modo
+
+Pracinha, modo trabalho, github e supabase   → já abre direto, sem perguntar
+Pracinha, ativar modo lazer        → catálogo de lazer
+Pracinha, modo lazer, netflix e spotify
+```
+
+**Catálogo TRABALHO** (mapeado em `core/work_mode.py`):
+GitHub, OpenHands, Supabase, Vercel, Cloudflare, Oracle Cloud.
+
+**Catálogo LAZER**: Netflix, Spotify, YouTube, Twitch.
+
+Os sites abrem em abas, um a cada ~2 segundos, pra não travar o foco.
+Pra adicionar um site novo, edita a lista `TRABALHO`/`LAZER` em
+`core/work_mode.py` — o nome tem que ser falável (sem acento).
+
 ### Tela e sistema
 ```
 bloqueia o pc          → trava o computador
