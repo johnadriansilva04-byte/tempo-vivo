@@ -23,6 +23,7 @@ export const App: React.FC = () => {
     activeTools,
     mascotState,
     pendingConfirmation,
+    setPendingConfirmation,
     isAwaitingResponse,
     presenceMode,
     cursorPos,
@@ -90,14 +91,32 @@ export const App: React.FC = () => {
     return window.pracinha.onWidgetVisibility(setWidgetVisible);
   }, []);
 
+  // A pending T2 confirmation keeps her on screen — no auto-hide.
   useEffect(() => {
-    if (isOnboardingOpen || isChatOpen || !widgetVisible) return;
+    if (pendingConfirmation) invoke("show_widget").catch(() => {});
+  }, [pendingConfirmation]);
+
+  useEffect(() => {
+    if (isOnboardingOpen || isChatOpen || !widgetVisible || pendingConfirmation) return;
     if (ACTIVE_STATES.has(mascotState)) return;
     const t = window.setTimeout(() => {
       invoke("hide_widget").catch(() => {});
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [mascotState, isOnboardingOpen, isChatOpen, widgetVisible]);
+  }, [mascotState, isOnboardingOpen, isChatOpen, widgetVisible, pendingConfirmation]);
+
+  // Clear the chip when the sidecar's own timeout fires (~30s) so it
+  // never lingers after the request is already dead.
+  useEffect(() => {
+    if (!pendingConfirmation) return;
+    const t = window.setTimeout(() => {
+      const cur = useWinnyStore.getState().pendingConfirmation;
+      if (cur && cur.actionId === pendingConfirmation.actionId) {
+        setPendingConfirmation(null);
+      }
+    }, (pendingConfirmation.timeoutSeconds || 30) * 1000);
+    return () => window.clearTimeout(t);
+  }, [pendingConfirmation, setPendingConfirmation]);
 
   // Desktop wallpaper layer: permanent — face + green code rain behind
   // every app window, click-through, never closes on its own.
@@ -136,10 +155,28 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Hotkeys: Escape closes panels. Ctrl+Space is the GLOBAL mic trigger
-  // (registered in Electron main) so it works even when unfocused.
+  // Hotkeys: Escape closes panels, Enter/Escape answer her confirmation
+  // prompt. Ctrl+Space is the GLOBAL mic trigger (Electron main).
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+
+      const conf = useWinnyStore.getState().pendingConfirmation;
+      if (conf && !typing) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          wsClient.sendConfirmResponse(conf.actionId, true);
+          setPendingConfirmation(null);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          wsClient.sendConfirmResponse(conf.actionId, false);
+          setPendingConfirmation(null);
+          return;
+        }
+      }
       if (e.key === "Escape") {
         if (isChatOpen) setChatOpen(false);
         if (isMessageBoxOpen) setIsMessageBoxOpen(false);
@@ -147,7 +184,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isChatOpen, setChatOpen, isMessageBoxOpen]);
+  }, [isChatOpen, setChatOpen, isMessageBoxOpen, setPendingConfirmation]);
 
   const toggleMic = useCallback(() => {
     const state = useWinnyStore.getState();
@@ -329,6 +366,24 @@ export const App: React.FC = () => {
           onDoubleClick={handleMascotDoubleClick}
           style={{ cursor: "grab" }}
         >
+          {pendingConfirmation && (
+            <div
+              data-pracinha-interactive
+              className="absolute left-1/2 -translate-x-1/2 z-50 whitespace-nowrap rounded-lg border px-3 py-1.5 text-[11px] leading-tight shadow-lg"
+              style={{
+                bottom: "100%",
+                marginBottom: 6,
+                background: "rgba(10,6,6,0.92)",
+                borderColor: pendingConfirmation.dangerLevel === "high" ? "#ff2d55" : "#e03a2f",
+                color: "#ffd9d0",
+              }}
+            >
+              <div className="font-semibold">{pendingConfirmation.summary}</div>
+              <div className="opacity-80">
+                [Enter] autorizar · [Esc] negar
+              </div>
+            </div>
+          )}
           <PracinhaFace size={isChatOpen ? 170 : 150} cursor={cursorPos} />
         </div>
       </div>
