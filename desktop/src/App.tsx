@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useState, useEffect, useRef } from "react";
 import { invoke } from "./bridge";
-import { MessageSquare, Eye, Repeat } from "lucide-react";
+import { MessageSquare, Eye, Repeat, Mic, MicOff, Monitor } from "lucide-react";
 import { wsClient } from "./ws/client";
 import { useWinnyStore } from "./store/winnyStore";
 import { PracinhaCobra } from "./components/PracinhaCobra";
@@ -9,6 +9,7 @@ import { PracinhaFace } from "./components/PracinhaFace";
 import { MinimalMessageBox } from "./components/MinimalMessageBox";
 import { CompactInputBar } from "./components/CompactInputBar";
 import { OnboardingWizard } from "./components/OnboardingWizard";
+import { useClickThrough } from "./lib/useClickThrough";
 import "./styles/winny.css";
 
 interface SidecarConnectionInfo {
@@ -35,6 +36,9 @@ export const App: React.FC = () => {
   } = useWinnyStore();
 
   const [isMessageBoxOpen, setIsMessageBoxOpen] = useState(false);
+  const [wallpaperMode, setWallpaperMode] = useState(
+    () => localStorage.getItem("pracinha_wallpaper") !== "false"
+  );
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(() => {
     return localStorage.getItem("pracinha_onboarding_completed") !== "true";
   });
@@ -58,6 +62,10 @@ export const App: React.FC = () => {
     new URLSearchParams(window.location.search).get("presence") === "1";
   const isPresence = presenceMode === "presence" || forcePresence;
 
+  // The transparent window must never swallow desktop clicks. Presence is
+  // fully click-through; compact mode only captures the mouse over controls.
+  useClickThrough(isOnboardingOpen ? "capture" : isPresence ? "through" : "hover");
+
   useEffect(() => {
     if (isPresence) {
       invoke("set_presence_fullscreen", { enabled: true }).catch(() => {});
@@ -72,6 +80,13 @@ export const App: React.FC = () => {
       invoke("set_window_bounds", { width: size.w, height: size.h, position: "bottom_right" }).catch(() => {});
     }
   }, [isPresence, isChatOpen, isMessageBoxOpen, isOnboardingOpen]);
+
+  // Desktop wallpaper layer: face behind apps + small edge widget on top.
+  // Hidden while the fullscreen presence form is showing (avoids a double face).
+  useEffect(() => {
+    localStorage.setItem("pracinha_wallpaper", String(wallpaperMode));
+    invoke("set_wallpaper_mode", { enabled: wallpaperMode && !isPresence }).catch(() => {});
+  }, [wallpaperMode, isPresence]);
 
   // Connect to sidecar supervisor & poll status
   useEffect(() => {
@@ -106,7 +121,7 @@ export const App: React.FC = () => {
   // Hotkeys: Ctrl+Space toggles input, Escape closes panels, F8 cycles form
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.code === "Space") {
+      if (e.ctrlKey && !e.shiftKey && e.code === "Space") {
         e.preventDefault();
         setChatOpen(!isChatOpen);
       } else if (e.key === "Escape") {
@@ -119,6 +134,23 @@ export const App: React.FC = () => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isChatOpen, setChatOpen, isMessageBoxOpen, cycleCompactForm]);
+
+  const toggleMic = useCallback(() => {
+    const state = useWinnyStore.getState();
+    if (state.mascotState === "listening") {
+      wsClient.sendVoicePttRelease();
+      state.setMascotState("idle");
+    } else {
+      wsClient.sendVoicePttPress();
+      state.setMascotState("listening");
+    }
+  }, []);
+
+  // Global Ctrl+Shift+Space trigger from Electron (works when unfocused).
+  useEffect(() => {
+    if (!window.pracinha?.onVoiceTrigger) return;
+    return window.pracinha.onVoiceTrigger(toggleMic);
+  }, [toggleMic]);
 
   // Greeting on launch
   useEffect(() => {
@@ -281,6 +313,7 @@ export const App: React.FC = () => {
           background: "rgba(255,45,45,0.28)",
           WebkitAppRegion: "drag",
         } as React.CSSProperties}
+        data-pracinha-interactive
         title="Arrastar"
       />
       <div className="flex items-end justify-end gap-2 w-full">
@@ -304,8 +337,13 @@ export const App: React.FC = () => {
             </button>
           )}
 
+          {compactForm === "eyes" && (
+            <div data-pracinha-interactive onMouseDown={onMascotMouseDown} onDoubleClick={handleMascotDoubleClick} style={{ cursor: "grab" }}>
+              <PracinhaFace size={isChatOpen ? 170 : 220} cursor={cursorPos} />
+            </div>
+          )}
           {compactForm === "cobra" && (
-            <div onMouseDown={onMascotMouseDown} style={{ cursor: "grab" }}>
+            <div data-pracinha-interactive onMouseDown={onMascotMouseDown} style={{ cursor: "grab" }}>
               <PracinhaCobra
                 size={isChatOpen ? 150 : 185}
                 cursor={cursorPos}
@@ -313,14 +351,38 @@ export const App: React.FC = () => {
               />
             </div>
           )}
-          {compactForm !== "cobra" && (
-            <div onMouseDown={onMascotMouseDown} onDoubleClick={handleMascotDoubleClick} style={{ cursor: "grab" }}>
+          {compactForm !== "cobra" && compactForm !== "eyes" && (
+            <div data-pracinha-interactive onMouseDown={onMascotMouseDown} onDoubleClick={handleMascotDoubleClick} style={{ cursor: "grab" }}>
               <PracinhaEye size={compactForm === "eye" ? 140 : 84} cursor={cursorPos} variant={compactForm === "eye" ? "eye" : "mini"} />
             </div>
           )}
 
           {/* form cycler + presence toggle */}
           <div className="flex gap-1 mt-1">
+            <button
+              type="button"
+              onClick={toggleMic}
+              title={mascotState === "listening" ? "Fechar microfone" : "Falar (Ctrl+Shift+Space)"}
+              className={`size-5 rounded border flex items-center justify-center transition-colors ${
+                mascotState === "listening"
+                  ? "bg-[#43D78B]/20 border-[#43D78B]/50 text-[#43D78B] voice-active-pulse"
+                  : "bg-[#1c1722]/80 border-[#3a3044] text-[#8f8499] hover:text-[#ff2d2d]"
+              }`}
+            >
+              {mascotState === "listening" ? <MicOff className="size-3" /> : <Mic className="size-3" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setWallpaperMode((v) => !v)}
+              title={wallpaperMode ? "Desligar papel de parede" : "Ligar papel de parede"}
+              className={`size-5 rounded border flex items-center justify-center transition-colors ${
+                wallpaperMode
+                  ? "bg-[#ff2d2d]/15 border-[#ff2d2d]/50 text-[#ff6b5c]"
+                  : "bg-[#1c1722]/80 border-[#3a3044] text-[#8f8499] hover:text-[#ff2d2d]"
+              }`}
+            >
+              <Monitor className="size-3" />
+            </button>
             <button
               type="button"
               onClick={cycleCompactForm}

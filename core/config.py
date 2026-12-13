@@ -5,7 +5,7 @@ Reads settings from pracinha.toml and secrets from Windows Credential Manager (k
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 import tomllib
 from pydantic import BaseModel, Field
 import keyring
@@ -45,9 +45,9 @@ class LLMConfig(BaseModel):
 class VoiceConfig(BaseModel):
     wake_word: str = "pracinha"
     radio_codes: List[str] = Field(default_factory=lambda: ["cambio-3"])
-    wake_mode: str = "continuous"  # "ptt" or "continuous"
+    wake_mode: str = "ptt"  # "ptt" = mic opens only on trigger; "continuous" = wake word always on
     language: str = "pt"
-    ptt_hotkey: str = "Ctrl+Space"
+    ptt_hotkey: str = "Ctrl+Shift+Space"
     stt_model: str = "tiny"
     stt_compute_type: str = "auto"   # auto -> int8 on CPU, float16 on CUDA
     stt_cpu_threads: int = 0         # 0 = auto (min(8, os.cpu_count()))

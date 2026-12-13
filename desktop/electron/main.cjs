@@ -16,6 +16,7 @@ const CORE_DIR = app.isPackaged
   : path.join(PROJECT_ROOT, "core");
 
 let mainWindow = null;
+let wallpaperWindow = null;
 let sidecar = null;
 let sidecarInfo = { port: 0, token: "", status: "initializing" };
 let cursorPollTimer = null;
@@ -145,9 +146,11 @@ function createWindow() {
     },
   });
 
-  // Start bottom-right like the original supervisor did
+  // Start bottom-right like the original supervisor did. The window is
+  // click-through until the renderer finds the cursor over a control.
   const b = calcBounds(mainWindow, 220, 240, "bottom_right");
   mainWindow.setBounds(b);
+  mainWindow.setIgnoreMouseEvents(true, { forward: true });
 
   if (IS_DEV) {
     mainWindow.loadURL("http://localhost:1420");
@@ -169,6 +172,64 @@ function createWindow() {
     mainWindow = null;
     if (cursorPollTimer) clearInterval(cursorPollTimer);
   });
+}
+
+function createWallpaperWindow() {
+  if (wallpaperWindow && !wallpaperWindow.isDestroyed()) return;
+  const b = screen.getPrimaryDisplay().bounds;
+  wallpaperWindow = new BrowserWindow({
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    alwaysOnTop: false,
+    skipTaskbar: true,
+    focusable: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    backgroundColor: "#00000000",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  // It is decoration, never a click target.
+  wallpaperWindow.setIgnoreMouseEvents(true);
+  wallpaperWindow.setMenuBarVisibility(false);
+
+  if (IS_DEV) {
+    wallpaperWindow.loadURL("http://localhost:1420/?wallpaper=1");
+  } else {
+    wallpaperWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), {
+      query: { wallpaper: "1" },
+    });
+  }
+
+  wallpaperWindow.webContents.once("did-finish-load", () => {
+    if (wallpaperWindow && !wallpaperWindow.isDestroyed()) {
+      wallpaperWindow.showInactive();
+      // Keep it under real app windows, like a wallpaper.
+      try { wallpaperWindow.moveBottom(); } catch (_) {}
+    }
+  });
+  wallpaperWindow.on("closed", () => {
+    wallpaperWindow = null;
+  });
+}
+
+function closeWallpaperWindow() {
+  if (wallpaperWindow && !wallpaperWindow.isDestroyed()) wallpaperWindow.close();
+  wallpaperWindow = null;
 }
 
 // ---- IPC: mirrors the Tauri commands the frontend already calls ----
@@ -197,6 +258,11 @@ ipcMain.handle("set_window_position", (_e, { x, y }) => {
   mainWindow.setPosition(Math.round(x), Math.round(y));
 });
 
+ipcMain.handle("set_wallpaper_mode", (_e, { enabled }) => {
+  if (enabled) createWallpaperWindow();
+  else closeWallpaperWindow();
+});
+
 ipcMain.handle("set_ignore_cursor_events", (_e, { ignore, forward }) => {
   if (!mainWindow) return;
   mainWindow.setIgnoreMouseEvents(!!ignore, { forward: !!forward });
@@ -207,17 +273,27 @@ ipcMain.handle("set_presence_fullscreen", (_e, { enabled }) => {
   if (enabled) {
     const b = calcBounds(mainWindow, 0, 0, "fullscreen");
     mainWindow.setBounds(b);
-    mainWindow.setIgnoreMouseEvents(true, { forward: true });
     mainWindow.setAlwaysOnTop(true, "screen-saver");
   } else {
-    mainWindow.setIgnoreMouseEvents(false);
     mainWindow.setAlwaysOnTop(true, "floating");
   }
 });
 
+function registerVoiceHotkey() {
+  const registered = globalShortcut.register("Control+Shift+Space", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("voice-trigger");
+    }
+  });
+  if (!registered) {
+    console.warn("[pracinha] Ctrl+Shift+Space is already used by another app.");
+  }
+}
+
 app.whenReady().then(() => {
   startSidecar();
   createWindow();
+  registerVoiceHotkey();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -229,8 +305,12 @@ app.on("window-all-closed", () => {
 });
 
 let isQuitting = false;
+app.on("will-quit", () => {
+  globalShortcut.unregisterAll();
+});
 app.on("before-quit", () => {
   isQuitting = true;
+  closeWallpaperWindow();
   if (sidecar) {
     try { sidecar.kill(); } catch (_) {}
   }

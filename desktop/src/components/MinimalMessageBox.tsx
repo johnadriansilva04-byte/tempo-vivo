@@ -156,6 +156,7 @@ export const MinimalMessageBox: React.FC<MinimalMessageBoxProps> = ({
     <div
       ref={boxRef}
       onClick={handleContainerClick}
+      data-pracinha-interactive
       title="Click to collapse message"
       style={{
         opacity: isVisible ? 1 : 0,

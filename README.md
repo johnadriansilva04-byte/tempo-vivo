@@ -40,12 +40,25 @@ Sem Cloudflare configurado, o router cai pro Ollama local se instalado (`ollama 
 ## Voz
 - STT: faster-whisper `tiny` multilíngue (pt) — baixa ~75MB na 1ª fala (troque em `pracinha.toml` se quiser mais qualidade)
 - TTS: Edge-TTS `pt-BR-FranciscaNeural` (nuvem, grátis) — troque `tts_voice` no toml
-- Wake word: diga **"Pracinha"** (ou "ei Pracinha") — funciona por texto transcrito
-- PTT manual: `Ctrl+Space` no input ou botão de mic
+- **Microfone com gatilho (padrão)**: aperte `Ctrl+Shift+Space` ou clique no
+  botão de microfone. O mic abre só para aquele comando e fecha sozinho depois
+  (ou após 12s, por segurança). Nada de microfone ligado o tempo todo.
+- Wake word sempre ligada (opcional): em `pracinha.toml`, mude
+  `wake_mode = "continuous"` para ela ouvir **"Pracinha"** / "sentido pra cima"
+  sem apertar nada.
+- `Ctrl+Space` abre o campo de texto (sem voz).
 
 ## Presença
-- `presence.idle_seconds_full` (padrão 45s) → olho fullscreen
+- **Papel de parede (padrão)**: uma camada atrás das janelas mostra os dois
+  olhos finos + boca em onda sonora, com chuva de código verde estilo Matrix.
+  O botão de monitor no canto liga/desliga.
+- No canto fica a presença pequena (dois olhos) sempre por cima; `F8` alterna
+  olhos → cobra → mini-olho.
+- `presence.idle_seconds_full` (padrão 45s) → rosto fullscreen
 - Qualquer input de mouse/teclado → volta pro canto
+- A janela é **click-through**: só captura o mouse quando o cursor está em cima
+  de um botão, da cobrinha/olhão ou da caixa de mensagem. O resto do desktop
+  continua clicável normalmente.
 - Manual: `set_presence` via WS ou diga "Pracinha, modo presença"
 
 ## Segurança

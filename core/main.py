@@ -9,7 +9,6 @@ import argparse
 import asyncio
 import json
 import os
-import signal
 import socket
 import sys
 import time
@@ -400,14 +399,12 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("websocket_connected", client=websocket.client)
 
-    authenticated = False
     try:
         # Enforce authentication as first message within 5 seconds
         auth_raw = await asyncio.wait_for(websocket.receive_text(), timeout=5.0)
         auth_data = json.loads(auth_raw)
 
         if auth_data.get("type") == "auth" and auth_data.get("payload", {}).get("token") == SESSION_TOKEN:
-            authenticated = True
             ACTIVE_CONNECTIONS.add(websocket)
             logger.info("websocket_authenticated")
 
@@ -422,7 +419,10 @@ async def websocket_endpoint(websocket: WebSocket):
             async def _bg_start_voice():
                 def _start_voice_sync():
                     try:
-                        vs.start()
+                        # Continuous mode opens the mic at boot; PTT mode waits
+                        # for an explicit trigger (hotkey/button) so the mic is
+                        # not on all the time.
+                        vs.start(open_mic=vs.wake_manager.mode == WakeMode.ALWAYS_LISTENING)
                     except Exception as e:
                         logger.warning("voice_session_start_failed", error=str(e))
 

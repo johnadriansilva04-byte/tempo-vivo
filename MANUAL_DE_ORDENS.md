@@ -1,13 +1,20 @@
 # 📻 Manual de Ordens da Pracinha
 
-Tudo que você pode falar com ela. Ela fica ouvindo o microfone o tempo
-todo — é só começar com o código ou o nome dela.
+Tudo que você pode falar com ela. O microfone fica **fechado** por padrão:
+aperte `Ctrl+Shift+Space` (ou clique no botão de microfone) e fale. Ela fecha
+o mic sozinha depois do comando.
+
+Se quiser que ela fique ouvindo o tempo todo, mude `wake_mode = "continuous"`
+no `pracinha.toml`. Aí é só começar com o código ou o nome dela.
 
 ---
 
 ## 1. Como chamar ela
 
-**Jeito 1 — Nome direto:**
+**Gatilho (padrão):** aperte `Ctrl+Shift+Space` ou clique no microfone e fale
+normalmente. Não precisa dizer o nome dela.
+
+**Jeito 1 — Nome direto** (funciona no modo `continuous`):
 ```
 Pracinha, que horas são?
 Pracinha, abre o bloco de notas
@@ -29,6 +36,9 @@ Câmbio-13, Pracinha, fecha o bloco de notas
 > Aceita número por extenso ("câmbio três").
 
 **Jeito 4 — Digitar** (sem voz): clique nela no canto ou `Ctrl+Space`.
+
+> No modo `continuous`, o mic fica aberto e os jeitos 1–3 funcionam sem
+> apertar nada. No modo `ptt` (padrão), aperte o gatilho antes de falar.
 
 ### Criar suas próprias frases e códigos
 
@@ -171,9 +181,14 @@ Câmbio-3, Pracinha, pesquisa no Google promoção iPhone
 
 - **Arrastar**: segura o mouse na cobrinha e arrasta
 - **Clicar**: abre o chat
-- **F8**: troca a forma (cobra / olhão / mini)
+- **F8**: troca a forma (dois olhos / cobra / olhão / mini)
+- **Botão de monitor**: liga/desliga o papel de parede (olhos + chuva verde)
 - **Ctrl+Space**: abre o campo de texto
+- **Ctrl+Shift+Space**: abre o microfone para um comando (fecha sozinho)
 - **Escape**: fecha painéis
+- O papel de parede mostra dois olhos finos e uma boca feitos de frequência,
+  com código verde caindo atrás. Quando uma janela cobre, sobram os dois
+  olhinhos pequenos no canto.
 - Modo presença (tela cheia de ondas) entra sozinho após 45s sem uso
   e volta pro canto quando você mexe o mouse/teclado (cerca de 8s depois)
 

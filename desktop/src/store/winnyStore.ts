@@ -128,7 +128,7 @@ export interface PendingConfirmation {
 }
 
 export type PresenceMode = "presence" | "compact" | "auto";
-export type PresenceForm = "eye" | "cobra" | "mini-eye";
+export type PresenceForm = "eyes" | "eye" | "cobra" | "mini-eye";
 
 export interface MessageItem {
   id: string;
@@ -210,7 +210,7 @@ export const useWinnyStore = create<WinnyStore>((set) => ({
 
   presenceMode: "compact",
   presenceAuto: true,
-  compactForm: "cobra",
+  compactForm: "eyes",
   cursorPos: null,
 
   mascotState: "idle",
@@ -248,11 +248,13 @@ export const useWinnyStore = create<WinnyStore>((set) => ({
   cycleCompactForm: () =>
     set((state) => ({
       compactForm:
-        state.compactForm === "cobra"
+        state.compactForm === "eyes"
+          ? "cobra"
+          : state.compactForm === "cobra"
           ? "mini-eye"
           : state.compactForm === "mini-eye"
           ? "eye"
-          : "cobra",
+          : "eyes",
     })),
   setCursorPos: (cursorPos) => set({ cursorPos }),
   setLipSyncAmplitude: (lipSyncAmplitude) =>

@@ -86,6 +86,11 @@ class VoiceSession:
         self._sentence_splitter = SentenceSplitter()
         self._is_processing_turn = False
         self._turn_queue = SerialTurnQueue(self._process_speech_turn, maxsize=4)
+        self._preload_started = False
+        self._ptt_timer: Optional[threading.Timer] = None
+        self._ptt_lock = threading.Lock()
+        # Safety net: a stuck VAD must never leave the microphone open forever.
+        self.ptt_max_seconds = 12.0
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         """Bind event loop for async WebSocket dispatches from sync audio callbacks."""
@@ -98,33 +103,57 @@ class VoiceSession:
         if self._loop and self._loop.is_running():
             asyncio.run_coroutine_threadsafe(self.emit_event(event), self._loop)
 
-    def start(self) -> bool:
-        """Start the continuous audio input stream and TTS player."""
-        if self._is_active:
-            return True
+    def start(self, open_mic: bool = True) -> bool:
+        """Prepare the pipeline and, optionally, open the microphone.
 
-        self._is_active = True
-        self._turn_queue.start()
-        self.audio_input.start()
+        In PTT mode the sidecar calls ``start(open_mic=False)`` at boot so the
+        mic stays closed until the user presses the trigger. Each trigger calls
+        ``start()`` again, which only reopens the stream.
+        """
+        if not self._is_active:
+            self._is_active = True
+            self._turn_queue.start()
+            if not self._preload_started:
+                self._preload_started = True
+                # Load Whisper ahead of the first utterance so the first
+                # command is not penalised by model loading.
+                threading.Thread(target=self.transcriber.preload, daemon=True).start()
 
-        # Load Whisper ahead of the first utterance so the first command is not
-        # penalised by model loading.
-        threading.Thread(target=self.transcriber.preload, daemon=True).start()
+        if open_mic and not self.audio_input.is_running:
+            self.audio_input.start()
 
         logger.info(
             "voice_session_started",
             mode=self.wake_manager.mode,
+            mic_open=self.audio_input.is_running,
             stt_model=self.transcriber.model_size,
         )
         return True
 
+    def stop_listening(self, force: bool = False) -> None:
+        """Close the microphone but keep the queue/TTS alive.
+
+        If the user already pressed the trigger again, leave the new capture
+        untouched unless ``force`` is set (shutdown).
+        """
+        if not force and self.wake_manager.is_ptt_active:
+            return
+        self._cancel_ptt_timer()
+        if self.audio_input.is_running:
+            self.audio_input.stop()
+        self.vad.reset()
+        self.wake_manager.stop_ptt()
+        self._ptt_buffer.clear()
+        if self._is_active and not self.tts_player.is_speaking:
+            self._safe_dispatch({"type": "mascot", "state": "idle"})
+        logger.info("voice_listening_stopped")
+
     def stop(self) -> None:
         """Stop audio capture, halt TTS playback, and reset state."""
         self._is_active = False
-        self.audio_input.stop()
+        self.stop_listening(force=True)
         self._turn_queue.stop()
         self.tts_player.interrupt()
-        self.vad.reset()
         logger.info("voice_session_stopped")
 
     # -------------------------------------------------------------------------
@@ -167,6 +196,7 @@ class VoiceSession:
         # Capture PTT state BEFORE stopping it so the turn retains PTT authorization
         was_ptt = self.wake_manager.is_ptt_active
         if was_ptt:
+            self._cancel_ptt_timer()
             self.wake_manager.stop_ptt()
             if self._ptt_buffer:
                 accumulated_speech = np.concatenate(self._ptt_buffer)
@@ -174,6 +204,11 @@ class VoiceSession:
 
         # Never drop speech: the queue serialises turns and keeps the latest one.
         self._turn_queue.submit((accumulated_speech, was_ptt))
+
+        if was_ptt:
+            # Close the one-shot mic right away, but never join the audio
+            # worker from inside its own callback.
+            threading.Thread(target=self.stop_listening, daemon=True).start()
 
     # -------------------------------------------------------------------------
     # Push-to-Talk (PTT) Handlers
@@ -190,20 +225,44 @@ class VoiceSession:
         self._ptt_buffer.clear()
         self.wake_manager.start_ptt()
         self._safe_dispatch({"type": "mascot", "state": "listening"})
+        self._arm_ptt_timer()
+
+    def _arm_ptt_timer(self) -> None:
+        self._cancel_ptt_timer()
+        timer = threading.Timer(self.ptt_max_seconds, self._on_ptt_timeout)
+        timer.daemon = True
+        with self._ptt_lock:
+            self._ptt_timer = timer
+        timer.start()
+
+    def _cancel_ptt_timer(self) -> None:
+        with self._ptt_lock:
+            timer, self._ptt_timer = self._ptt_timer, None
+        if timer:
+            timer.cancel()
+
+    def _on_ptt_timeout(self) -> None:
+        with self._ptt_lock:
+            self._ptt_timer = None
+        if self.wake_manager.is_ptt_active:
+            logger.warning("ptt_timeout_auto_release", seconds=self.ptt_max_seconds)
+            self.handle_ptt_release()
 
     def handle_ptt_release(self) -> None:
         """Handle PTT key/button release."""
         logger.info("voice_ptt_release", frames=len(self._ptt_buffer))
+        self._cancel_ptt_timer()
         self.wake_manager.stop_ptt()
 
         if not self._ptt_buffer:
-            self._safe_dispatch({"type": "mascot", "state": "idle"})
+            self.stop_listening()
             return
 
         accumulated = np.concatenate(self._ptt_buffer)
         self._ptt_buffer.clear()
 
         self._turn_queue.submit((accumulated, True))
+        self.stop_listening()
 
     # -------------------------------------------------------------------------
     # Speech Turn Processing & TTS Output
@@ -214,6 +273,15 @@ class VoiceSession:
         if audio is None or len(audio) < 1600:  # Less than 100ms
             self._safe_dispatch({"type": "mascot", "state": "idle"})
             return
+
+        # PTT is one-shot: the utterance is already captured, so close the
+        # mic before thinking/TTS to avoid hearing her own voice. If the user
+        # already pressed the trigger again, keep it open for barge-in.
+        if (
+            self.wake_manager.mode == WakeMode.PUSH_TO_TALK
+            and not self.wake_manager.is_ptt_active
+        ):
+            self.stop_listening()
 
         self._is_processing_turn = True
         self._safe_dispatch({"type": "mascot", "state": "thinking"})
@@ -262,6 +330,13 @@ class VoiceSession:
             logger.error("voice_turn_processing_error", error=str(e))
             self._is_processing_turn = False
             self._safe_dispatch({"type": "mascot", "state": "error"})
+        finally:
+            self._is_processing_turn = False
+            if (
+                self.wake_manager.mode == WakeMode.PUSH_TO_TALK
+                and not self.wake_manager.is_ptt_active
+            ):
+                self.stop_listening()
 
     async def _run_orchestrator_turn(self, command_text: str) -> None:
         """Run agent orchestrator turn with sentence streaming to TTS and UI."""

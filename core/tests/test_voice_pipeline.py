@@ -83,3 +83,49 @@ def test_audio_callback_handoff_does_not_block_on_slow_vad():
     finally:
         manager._worker_stop.set()
         manager._worker.join(timeout=1.0)
+
+
+def _ptt_session(monkeypatch):
+    monkeypatch.setenv("WINNY_MOCK_VOICE", "1")
+    from voice.session import VoiceSession
+    from voice.wakeword import WakeMode
+
+    return VoiceSession(orchestrator=object(), wake_mode=WakeMode.PUSH_TO_TALK)
+
+
+def test_ptt_mode_keeps_mic_closed_until_trigger(monkeypatch):
+    vs = _ptt_session(monkeypatch)
+    try:
+        vs.start(open_mic=False)
+        assert vs._is_active is True
+        assert vs.audio_input.is_running is False
+
+        vs.start()
+        assert vs.audio_input.is_running is True
+
+        vs.stop_listening()
+        assert vs.audio_input.is_running is False
+        assert vs._is_active is True
+
+        vs.start()
+        assert vs.audio_input.is_running is True
+    finally:
+        vs.stop()
+
+
+def test_ptt_watchdog_closes_mic_when_vad_never_fires(monkeypatch):
+    vs = _ptt_session(monkeypatch)
+    vs.ptt_max_seconds = 0.05
+    try:
+        vs.start()
+        vs.handle_ptt_press()
+        assert vs.audio_input.is_running is True
+
+        deadline = time.time() + 1.5
+        while vs.wake_manager.is_ptt_active and time.time() < deadline:
+            time.sleep(0.02)
+
+        assert vs.wake_manager.is_ptt_active is False
+        assert vs.audio_input.is_running is False
+    finally:
+        vs.stop()

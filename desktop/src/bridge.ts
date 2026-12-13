@@ -7,6 +7,7 @@ declare global {
     pracinha?: {
       invoke: (cmd: string, args?: any) => Promise<any>;
       onCursorPos: (cb: (pos: { x: number; y: number }) => void) => () => void;
+      onVoiceTrigger?: (cb: () => void) => () => void;
     };
   }
 }

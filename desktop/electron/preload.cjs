@@ -7,4 +7,9 @@ contextBridge.exposeInMainWorld("pracinha", {
     ipcRenderer.on("cursor-pos", handler);
     return () => ipcRenderer.removeListener("cursor-pos", handler);
   },
+  onVoiceTrigger: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("voice-trigger", handler);
+    return () => ipcRenderer.removeListener("voice-trigger", handler);
+  },
 });
