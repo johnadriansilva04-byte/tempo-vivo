@@ -283,11 +283,19 @@ ipcMain.handle("show_widget", () => {
   const b = calcBounds(mainWindow, 150, 170, "bottom_right");
   mainWindow.setBounds(b);
   mainWindow.showInactive();
+  // One face at a time: the wallpaper face steps aside while the
+  // corner widget is on screen, and comes back when it hides.
+  if (wallpaperWindow && !wallpaperWindow.isDestroyed() && wallpaperWindow.isVisible()) {
+    wallpaperWindow.hide();
+  }
 });
 
 ipcMain.handle("hide_widget", () => {
   if (!mainWindow || mainWindow.isDestroyed() || isQuitting) return;
   mainWindow.hide();
+  if (wallpaperWindow && !wallpaperWindow.isDestroyed() && !wallpaperWindow.isVisible()) {
+    wallpaperWindow.showInactive();
+  }
 });
 
 ipcMain.handle("set_ignore_cursor_events", (_e, { ignore, forward }) => {

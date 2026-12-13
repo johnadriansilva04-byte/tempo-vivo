@@ -67,8 +67,9 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
     const mouthHMax = U * 0.035 * scale;
 
     // Green code rain, wallpaper only. It lives behind the face.
-    const rainFont = Math.max(10, U * 0.010);
-    const rainCols = wallpaper ? Math.min(48, Math.max(16, Math.floor(width / (rainFont * 1.6)))) : 0;
+    // Big, sharp glyphs — the user wants readable matrix streams.
+    const rainFont = Math.max(18, U * 0.022);
+    const rainCols = wallpaper ? Math.min(44, Math.max(14, Math.floor(width / (rainFont * 1.7)))) : 0;
     const rainGlyphs = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789";
     const rainDrops = Array.from({ length: rainCols }, () => Math.random() * (height / rainFont));
     let lastRainStep = -1;
@@ -174,10 +175,10 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
           for (let c = 0; c < rainCols; c++) {
             const x = (c + 0.5) * (width / rainCols);
             const head = rainDrops[c];
-            for (let k = 0; k < 6; k++) {
+            for (let k = 0; k < 9; k++) {
               const row = head - k;
               if (row < 0) continue;
-              const alpha = (k === 0 ? 0.9 : 0.22 * (1 - k / 7)) * opacity;
+              const alpha = (k === 0 ? 1.0 : 0.38 * (1 - k / 10)) * opacity;
               // No shadowBlur here — it is the main GPU killer on fullscreen canvas.
               ctx.fillStyle = k === 0
                 ? `rgba(120,255,150,${alpha.toFixed(3)})`
