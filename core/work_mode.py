@@ -205,21 +205,21 @@ def handle(text: str) -> Optional[str]:
                     seen.add(url)
                     urls.append(url)
             _open_staggered(urls)
-            return f"Modo {_mode_name(mode)}. Abrindo tudo, um por um."
+            return "Abrindo tudo, um por um. Vai mexendo."
 
         if picks:
             _pending_mode = None
             _open_staggered([u for _l, u in picks])
             names = ", ".join(label for label, _url in picks)
-            return f"Modo {_mode_name(mode)}. Abrindo {names}."
+            return f"Abrindo {names}."
 
         # bare trigger -> enter pending and ask
         _pending_mode = mode
         _pending_since = time.monotonic()
         return (
-            f"Modo {_mode_name(mode)} ativado. Quais ferramentas você quer usar hoje? "
-            f"Tenho mapeado: {_catalog_names(mode)}. "
-            "Fala os nomes, 'abrir todos', ou 'cancela'."
+            f"Modo {_mode_name(mode)}. Quais ferramentas? "
+            f"{_catalog_names(mode)}. "
+            "Fala os nomes, 'todos', ou 'cancela'."
         )
 
     # ---- 2. pending mode: parse the answer ----
