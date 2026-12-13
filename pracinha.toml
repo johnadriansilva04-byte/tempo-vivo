@@ -22,7 +22,7 @@ ollama_base_url = "http://127.0.0.1:11434"
 wake_word = "pracinha, bracinha, prasinha, placinha, praçinha, sentido pra cima, pra cima"
 # Codigos de radio: precisam vir junto com o nome ("Câmbio-3, Pracinha, ...")
 radio_codes = ["cambio-3", "cambio-7", "cambio-13"]
-wake_mode = "continuous"  # "ptt" = aperte o gatilho pra falar; "continuous" = escuta "Pracinha" o tempo todo
+wake_mode = "ptt"  # "ptt" = mic só abre quando você chama (Ctrl+Space); "continuous" = escuta "Pracinha" o tempo todo
 language = "pt"
 ptt_hotkey = "Ctrl+Shift+Space"
 # "tiny" = rápido no CPU (recomendado). "small"/"base" = melhor qualidade, mais lento.

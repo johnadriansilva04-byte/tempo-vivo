@@ -128,13 +128,11 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Hotkeys: Ctrl+Space toggles input, Escape closes panels, F8 cycles form
+  // Hotkeys: Escape closes panels. Ctrl+Space is the GLOBAL mic trigger
+  // (registered in Electron main) so it works even when unfocused.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.shiftKey && e.code === "Space") {
-        e.preventDefault();
-        setChatOpen(!isChatOpen);
-      } else if (e.key === "Escape") {
+      if (e.key === "Escape") {
         if (isChatOpen) setChatOpen(false);
         if (isMessageBoxOpen) setIsMessageBoxOpen(false);
       }

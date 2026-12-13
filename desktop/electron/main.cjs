@@ -307,13 +307,31 @@ ipcMain.handle("set_presence_fullscreen", (_e, { enabled }) => {
 });
 
 function registerVoiceHotkey() {
-  const registered = globalShortcut.register("Control+Shift+Space", () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("voice-trigger");
+  // Ctrl+Space (and legacy Ctrl+Shift+Space): toggle the mic / call Pracinha.
+  for (const accel of ["Control+Space", "Control+Shift+Space"]) {
+    const ok = globalShortcut.register(accel, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("voice-trigger");
+      }
+    });
+    if (!ok) {
+      console.warn(`[pracinha] ${accel} is already used by another app.`);
+    }
+  }
+
+  // Ctrl+P: show/hide the corner widget on demand.
+  const okP = globalShortcut.register("Control+P", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isVisible()) {
+      mainWindow.hide();
+    } else {
+      const b = calcBounds(mainWindow, 150, 170, "bottom_right");
+      mainWindow.setBounds(b);
+      mainWindow.showInactive();
     }
   });
-  if (!registered) {
-    console.warn("[pracinha] Ctrl+Shift+Space is already used by another app.");
+  if (!okP) {
+    console.warn("[pracinha] Control+P is already used by another app.");
   }
 }
 
