@@ -132,6 +132,33 @@ próxima música
 volta a música
 ```
 
+### Sites (abrem direto no navegador)
+```
+abre o Instagram / Facebook / LinkedIn / Pinterest
+entra no Netflix / Twitch / TikTok / Kwai
+abre o Mercado Livre / Amazon / Reddit
+abre o ChatGPT / Claude / Gemini
+abre os Maps / Gmail / Drive / Tradutor
+abre o site do Telegram / WhatsApp Web / HBO / Prime Video
+```
+
+### Tela e sistema
+```
+bloqueia o pc          → trava o computador
+```
+
+### Timer e lembretes
+```
+timer de 5 minutos
+timer pra 10 minutos de pausa
+cronômetro de 15 min
+timer de 2 horas de estudo
+me lembra em 10 minutos de pagar a conta
+me lembra de ligar pra mãe em 2 horas
+lembrete pra daqui 20 minutos regar as plantas
+avisa em 15 minutos
+```
+
 ### Print
 ```
 tira um print        → salva PNG em Imagens\Screenshots

@@ -383,6 +383,152 @@ def _build_rules():
 
     rules.append((stats_re, stats_cmd))
 
+    # --- Websites que são sempre no navegador ---
+    SITE_URLS = {
+        "instagram": "https://www.instagram.com",
+        "facebook": "https://www.facebook.com",
+        "meta": "https://www.meta.com",
+        "linkedin": "https://www.linkedin.com",
+        "telegram": "https://web.telegram.org",
+        "whatsapp web": "https://web.whatsapp.com",
+        "disney": "https://www.disneyplus.com",
+        "prime video": "https://www.primevideo.com",
+        "prime": "https://www.primevideo.com",
+        "hbo": "https://www.max.com",
+        "crunchyroll": "https://www.crunchyroll.com",
+        "tiktok": "https://www.tiktok.com",
+        "pinterest": "https://br.pinterest.com",
+        "kwai": "https://www.kwai.com",
+        "netflix": "https://www.netflix.com",
+        "twitch": "https://www.twitch.tv",
+        "reddit": "https://www.reddit.com",
+        "amazon": "https://www.amazon.com.br",
+        "mercado livre": "https://www.mercadolivre.com.br",
+        "chatgpt": "https://chatgpt.com",
+        "claude": "https://claude.ai",
+        "gemini": "https://gemini.google.com",
+        "maps": "https://maps.google.com",
+        "gmail": "https://mail.google.com",
+        "drive": "https://drive.google.com",
+        "tradutor": "https://translate.google.com",
+        "stackoverflow": "https://stackoverflow.com",
+    }
+    site_alts = "|".join(sorted(SITE_URLS, key=len, reverse=True))
+    site_re = re.compile(
+        rf"\b(?:abre|abrir|entra|entrar|vai|ir|acessa|acessar|open)\s+"
+        rf"(?:(?:o|a|no|na|em)\s+)?(?:site\s+(?:d[aeo]\s+|do\s+|da\s+|de\s+)?)?"
+        rf"({site_alts})\b[:\s-]*(.*)$"
+    )
+
+    def site_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        name = _skeleton(m.group(1)).strip()
+        url = SITE_URLS.get(name) or SITE_URLS.get(m.group(1).lower())
+        if not url:
+            return None
+        query = m.group(2).strip(" ,.!?")
+        if query:
+            url = f"{url}/search?q={query.replace(' ', '+')}"
+        return DirectCommand(
+            tool="open_url_default_browser",
+            args={"url": url},
+            reply=f"Abrindo {name.title()}.",
+        )
+
+    rules.append((site_re, site_cmd))
+
+    # --- Lock PC ---
+    lock_re = re.compile(
+        r"\b(?:bloqueia|bloquear|trava|travar|lock)\s+(?:o\s+|a\s+)?"
+        r"(?:pc|computador|maquina|máquina|tela|windows|notebook|laptop)\b|"
+        r"\b(?:bloqueia|trava)\s*$"
+    )
+
+    def lock_cmd(_m):
+        return DirectCommand("lock_pc", {}, "Bloqueando.")
+
+    rules.append((lock_re, lock_cmd))
+
+    # --- Timer: "timer de 5 minutos", "cronômetro de 10 min" ---
+    _NUM_WORDS_PT = {
+        "zero": 0, "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3,
+        "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8,
+        "nove": 9, "dez": 10, "quinze": 15, "vinte": 20, "trinta": 30,
+        "quarenta": 40, "cinquenta": 50, "sessenta": 60,
+    }
+
+    def _parse_minutes(text: str) -> Optional[float]:
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:min|minutos?|m\b)", text)
+        if m:
+            return float(m.group(1).replace(",", "."))
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:hora|horas|h\b)", text)
+        if m:
+            return float(m.group(1).replace(",", ".")) * 60
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:seg|segundos?|s\b)", text)
+        if m:
+            return float(m.group(1).replace(",", ".")) / 60
+        for w, v in _NUM_WORDS_PT.items():
+            if re.search(rf"\b{w}\b", text):
+                if re.search(r"hora", text):
+                    return v * 60.0
+                if re.search(r"segundo", text):
+                    return v / 60.0
+                return float(v)
+        return None
+
+    timer_re = re.compile(
+        r"\b(?:timer|cronometro|cronômetro|temporizador|countdown|contagem)\b.*|"
+        r"\b(?:em|daqui a)\s+\d+\s*(?:min|minutos?|seg|segundos?)\b.*(?:avisa|avise|me avisa|alarme|alerta|timer|bip|som)"
+    )
+
+    _DURATION_RE = re.compile(
+        r"(?:de|pra|para|em|daqui(?:\s+a)?)?\s*\d+[\d.,]*\s*"
+        r"(?:minutos?|min|horas?|segundos?|m|h|s)\b"
+    )
+
+    def _strip_duration(text: str) -> str:
+        return _DURATION_RE.sub(" ", text)
+
+    def timer_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        mins = _parse_minutes(m.group(0))
+        if not mins or mins <= 0:
+            return None
+        # label = text after "de/pra/para", minus the duration itself
+        cleaned = _strip_duration(m.group(0))
+        label_m = re.search(r"(?:de|pra|para)\s+(.+)$", cleaned)
+        label = label_m.group(1).strip(" ,.!?") if label_m else "Timer"
+        if not label or re.fullmatch(r"(?:timer|cronometro|cronômetro|temporizador|countdown|contagem)", label):
+            label = "Timer"
+        return DirectCommand(
+            "set_timer",
+            {"minutes": mins, "label": label[:60]},
+            f"Timer de {mins:g} minutos ligado.",
+        )
+
+    rules.append((timer_re, timer_cmd))
+
+    # --- Reminder: "me lembra em 10 minutos de pagar conta" ---
+    remind_re = re.compile(r"\b(?:me lembra|me lembre|lembra|lembrete|avisa|avise)\b(.*)$")
+
+    def remind_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        text = m.group(0)
+        mins = _parse_minutes(text)
+        if mins is None or mins <= 0:
+            return None
+        task_m = re.search(r"(?:de|pra|para|que)\s+(.+)$", _strip_duration(text))
+        task = task_m.group(1).strip(" ,.!?") if task_m else "Lembrete"
+        if len(task) < 3:
+            task = "Lembrete"
+        hours = mins / 60.0
+        unit = "hours" if hours >= 1 else "minutes"
+        amount = hours if hours >= 1 else mins
+        return DirectCommand(
+            "set_reminder",
+            {"text": task, "trigger_at": f"in {amount:g} {unit}"},
+            f"Lembrete marcado: {task}.",
+        )
+
+    rules.append((remind_re, remind_cmd))
+
     # --- Universal app opener (LAST): "abre o X", "inicia o X", "executa X" ---
     # Resolves any Start Menu shortcut — CapCut, Cursor, Docker, etc.
     open_re = re.compile(
