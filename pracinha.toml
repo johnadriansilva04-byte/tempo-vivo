@@ -28,7 +28,7 @@ ptt_hotkey = "Ctrl+Shift+Space"
 # "tiny" = rápido no CPU (recomendado). "small"/"base" = melhor qualidade, mais lento.
 stt_model = "tiny"
 stt_compute_type = "auto"
-stt_cpu_threads = 4
+stt_cpu_threads = 2
 stt_beam_size = 1
 vad_silence_ms = 800
 vad_threshold = 0.6
