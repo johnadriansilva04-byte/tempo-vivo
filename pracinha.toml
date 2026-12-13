@@ -2,15 +2,17 @@
 name = "Jordão"
 
 [llm]
-provider = "cloudflare"
-# Preencha com seu Account ID da Cloudflare (dashboard -> lado direito da página inicial)
-# ou deixe base_url completo aqui. A API key vai no Credential Manager (ver README).
+# Gemini e o cerebro principal; Cloudflare fica de reserva (e vice-versa
+# se um dia trocar). Chaves no Credential Manager: gemini_api_key,
+# cloudflare_api_key, groq_api_key, openrouter_api_key.
+provider = "gemini"
+fast = "gemini-2.5-flash"
+smart = "gemini-2.5-flash"
+# Reserva da Cloudflare (sua cota diaria renova a noite).
 base_url = "https://api.cloudflare.com/client/v4/accounts/5123773a9dbba0599ba001539d5c3cbe/ai/v1"
-fast = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-smart = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 # Se o cerebro principal falhar (cota, erro, timeout), tenta nestes,
 # nesta ordem. Cada um precisa da chave gravada no Credential Manager.
-fallbacks = ["groq", "gemini", "openrouter"]
+fallbacks = ["cloudflare", "groq", "openrouter"]
 local = "qwen2.5:7b-instruct"
 max_steps = 12
 local_only = false

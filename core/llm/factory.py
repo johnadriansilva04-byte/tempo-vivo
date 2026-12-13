@@ -30,8 +30,13 @@ def create_llm_client(config: Optional[WinnyConfig] = None):
         logger.info("creating_ollama_client", base_url=getattr(cfg.llm, "ollama_base_url", DEFAULT_OLLAMA_BASE_URL))
         return create_ollama_client(cfg)
 
-    if provider in ("9router", "openai-compatible", "openai", "groq", "openrouter", "cloudflare"):
-        base_url = cfg.llm.base_url
+    if provider in ("9router", "openai-compatible", "openai", "groq", "openrouter", "cloudflare", "gemini"):
+        from llm.fallback import FALLBACK_PROVIDERS
+
+        # Providers with a fixed public endpoint ignore cfg.llm.base_url
+        # (which may hold another provider's URL, e.g. Cloudflare's).
+        provider_base = FALLBACK_PROVIDERS.get(provider, {}).get("base_url") or None
+        base_url = provider_base or cfg.llm.base_url
         if not base_url:
             if provider == "cloudflare":
                 account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
@@ -62,18 +67,30 @@ def create_llm_client(config: Optional[WinnyConfig] = None):
         # configured provider with a stored API key takes over.
         from llm.fallback import FALLBACK_PROVIDERS, FallbackLLMClient, ProviderSlot
 
+        # Primary slot models: spec providers carry their own model names;
+        # legacy providers (cloudflare primary) use cfg.llm.fast/smart.
+        primary_spec = FALLBACK_PROVIDERS.get(provider)
+        primary_fast = primary_spec["model"] if primary_spec else cfg.llm.fast
+        primary_smart = primary_spec["model"] if primary_spec else cfg.llm.smart
         slots = [
             ProviderSlot(
                 name=provider,
                 client=primary,
-                fast_model=cfg.llm.fast,
-                smart_model=cfg.llm.smart,
+                fast_model=primary_fast,
+                smart_model=primary_smart,
             )
         ]
         for fb_name in getattr(cfg.llm, "fallbacks", []) or []:
+            fb_key = ""
             spec = FALLBACK_PROVIDERS.get(fb_name.strip().lower())
             if not spec:
                 logger.warning("llm_fallback_unknown_provider", provider=fb_name)
+                continue
+            fb_base = spec["base_url"]
+            if spec.get("base_url_from_cfg"):
+                fb_base = cfg.llm.base_url or fb_base
+            if not fb_base:
+                logger.info("llm_fallback_skipped_no_base_url", provider=fb_name)
                 continue
             fb_key = cfg.get_api_key(spec["key_service"])
             if not fb_key:
@@ -86,9 +103,7 @@ def create_llm_client(config: Optional[WinnyConfig] = None):
             slots.append(
                 ProviderSlot(
                     name=fb_name.strip().lower(),
-                    client=OpenAICompatibleClient(
-                        base_url=spec["base_url"], api_key=fb_key
-                    ),
+                    client=OpenAICompatibleClient(base_url=fb_base, api_key=fb_key),
                     fast_model=spec["model"],
                     smart_model=spec["model"],
                 )

@@ -19,6 +19,14 @@ logger = structlog.get_logger("winny.llm.fallback")
 # WinnyConfig.get_api_key(<key_service>) -> env var or Windows Credential
 # Manager (service "pracinha", key "<key_service>_api_key").
 FALLBACK_PROVIDERS: Dict[str, Dict[str, str]] = {
+    "cloudflare": {
+        # base_url is taken from cfg.llm.base_url (the account URL lives in
+        # pracinha.toml); model/key_service are fixed here.
+        "base_url": "",
+        "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "key_service": "cloudflare",
+        "base_url_from_cfg": "true",
+    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "llama-3.3-70b-versatile",
