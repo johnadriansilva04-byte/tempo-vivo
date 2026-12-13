@@ -2,7 +2,7 @@
 
 Coordinates:
 - Audio input streaming and ring buffering (AudioInputManager)
-- Voice activity detection with 600 ms end-of-speech window (SileroVADDetector)
+- Voice activity detection with a configurable end-of-speech window (SileroVADDetector)
 - Push-to-Talk and Wake word validation (WakeWordManager)
 - Speech transcription with desktop biasing (WhisperTranscriber)
 - Brain turn execution (AgentOrchestrator)
@@ -11,9 +11,8 @@ Coordinates:
 """
 
 import asyncio
-import os
 import threading
-from typing import Any, Callable, Coroutine, Optional
+from typing import Any, Callable, Coroutine, Dict, Optional
 import numpy as np
 import structlog
 
@@ -21,8 +20,9 @@ from orchestrator import AgentOrchestrator
 from direct_commands import match_direct_command
 from voice.audio import AudioInputManager
 from voice.stt import WhisperTranscriber
+from voice.turn_queue import SerialTurnQueue
 from voice.tts import SentenceSplitter, StreamingTTSPlayer
-from voice.vad import SileroVADDetector, VADState
+from voice.vad import SileroVADDetector
 from voice.wakeword import WakeMode, WakeWordManager
 
 logger = structlog.get_logger("winny.voice.session")
@@ -44,6 +44,11 @@ class VoiceSession:
         tts_pitch: Optional[str] = None,
         tts_rate: Optional[str] = None,
         cute_animal_mode: bool = True,
+        vad_silence_ms: float = 400.0,
+        vad_threshold: float = 0.5,
+        stt_compute_type: str = "auto",
+        stt_cpu_threads: int = 0,
+        stt_beam_size: int = 1,
     ):
         self.orchestrator = orchestrator
         self.emit_event = emit_event
@@ -54,12 +59,18 @@ class VoiceSession:
         # Initialize voice components
         self.audio_input = AudioInputManager(on_frame=self._on_audio_frame)
         self.vad = SileroVADDetector(
-            silence_duration_ms=600.0,
+            threshold=vad_threshold,
+            silence_duration_ms=vad_silence_ms,
             on_speech_start=self._on_speech_start,
             on_speech_end=self._on_speech_end,
         )
         self.wake_manager = WakeWordManager(mode=wake_mode, wake_words=wake_words, radio_codes=radio_codes)
-        self.transcriber = WhisperTranscriber(model_size=whisper_model_size)
+        self.transcriber = WhisperTranscriber(
+            model_size=whisper_model_size,
+            compute_type=stt_compute_type,
+            cpu_threads=stt_cpu_threads,
+            beam_size=stt_beam_size,
+        )
         self.tts_player = StreamingTTSPlayer(
             voice_model_path=tts_voice_path,
             on_amplitude=self._on_tts_amplitude,
@@ -74,6 +85,7 @@ class VoiceSession:
         self._ptt_buffer: list[np.ndarray] = []
         self._sentence_splitter = SentenceSplitter()
         self._is_processing_turn = False
+        self._turn_queue = SerialTurnQueue(self._process_speech_turn, maxsize=4)
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         """Bind event loop for async WebSocket dispatches from sync audio callbacks."""
@@ -92,14 +104,25 @@ class VoiceSession:
             return True
 
         self._is_active = True
+        self._turn_queue.start()
         self.audio_input.start()
-        logger.info("voice_session_started", mode=self.wake_manager.mode)
+
+        # Load Whisper ahead of the first utterance so the first command is not
+        # penalised by model loading.
+        threading.Thread(target=self.transcriber.preload, daemon=True).start()
+
+        logger.info(
+            "voice_session_started",
+            mode=self.wake_manager.mode,
+            stt_model=self.transcriber.model_size,
+        )
         return True
 
     def stop(self) -> None:
         """Stop audio capture, halt TTS playback, and reset state."""
         self._is_active = False
         self.audio_input.stop()
+        self._turn_queue.stop()
         self.tts_player.interrupt()
         self.vad.reset()
         logger.info("voice_session_stopped")
@@ -133,12 +156,13 @@ class VoiceSession:
         self._safe_dispatch({"type": "mascot", "state": "listening"})
 
     def _on_speech_end(self, accumulated_speech: np.ndarray) -> None:
-        """Triggered when VAD detects 600ms of silence after speech."""
-        logger.info("voice_user_speech_end", samples=len(accumulated_speech))
-
-        if self._is_processing_turn:
-            logger.warning("speech_end_ignored_already_processing")
-            return
+        """Triggered when VAD detects the configured trailing silence."""
+        logger.info(
+            "voice_user_speech_end",
+            samples=len(accumulated_speech),
+            busy=self._is_processing_turn,
+            pending=self._turn_queue.pending,
+        )
 
         # Capture PTT state BEFORE stopping it so the turn retains PTT authorization
         was_ptt = self.wake_manager.is_ptt_active
@@ -148,12 +172,8 @@ class VoiceSession:
                 accumulated_speech = np.concatenate(self._ptt_buffer)
                 self._ptt_buffer.clear()
 
-        # Launch transcription and agent turn in background thread with PTT status preserved
-        threading.Thread(
-            target=self._process_speech_turn,
-            args=(accumulated_speech, was_ptt),
-            daemon=True,
-        ).start()
+        # Never drop speech: the queue serialises turns and keeps the latest one.
+        self._turn_queue.submit((accumulated_speech, was_ptt))
 
     # -------------------------------------------------------------------------
     # Push-to-Talk (PTT) Handlers
@@ -183,12 +203,7 @@ class VoiceSession:
         accumulated = np.concatenate(self._ptt_buffer)
         self._ptt_buffer.clear()
 
-        # Launch transcription and agent turn
-        threading.Thread(
-            target=self._process_speech_turn,
-            args=(accumulated, True),
-            daemon=True,
-        ).start()
+        self._turn_queue.submit((accumulated, True))
 
     # -------------------------------------------------------------------------
     # Speech Turn Processing & TTS Output
@@ -232,12 +247,14 @@ class VoiceSession:
                 "text": command_text,
             })
 
-            # 4. Execute turn through AgentOrchestrator
+            # 4. Execute turn through AgentOrchestrator. Wait for it so the
+            #    serial queue never runs two brain turns at the same time.
             if self._loop and self._loop.is_running():
-                asyncio.run_coroutine_threadsafe(
+                future = asyncio.run_coroutine_threadsafe(
                     self._run_orchestrator_turn(command_text),
                     self._loop,
                 )
+                future.result()
             else:
                 asyncio.run(self._run_orchestrator_turn(command_text))
 
@@ -270,7 +287,7 @@ class VoiceSession:
             if direct is not None:
                 logger.info("direct_command_matched", tool=direct.tool, text=command_text)
                 result = await self.orchestrator.tools.execute(direct.tool, direct.args)
-                reply = direct.reply if result.get("ok") else direct.reply_fail
+                reply = direct.render(result)
                 await emit_to_ws({"type": "assistant_delta", "payload": {"text": reply}})
                 for sentence in self._sentence_splitter.feed(reply):
                     self.tts_player.feed_sentence(sentence)

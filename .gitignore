@@ -5,6 +5,11 @@ __pycache__/
 venv/
 *.egg-info/
 
+# Build artifacts
+core/build/
+core/dist/
+*.spec
+
 # Node / Electron
 desktop/node_modules/
 desktop/dist/
@@ -21,3 +26,6 @@ desktop/release/
 # OS
 Thumbs.db
 .DS_Store
+
+# Agent memory
+.openhands/

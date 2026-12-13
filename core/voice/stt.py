@@ -67,17 +67,21 @@ class WhisperTranscriber:
 
     def __init__(
         self,
-        model_size: str = "small",
+        model_size: str = "tiny",
         device: str = "auto",
         compute_type: str = "auto",
         initial_prompt: str = DEFAULT_INITIAL_PROMPT,
         keep_warm_seconds: float = 600.0,
+        cpu_threads: int = 0,
+        beam_size: int = 1,
     ):
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self.initial_prompt = initial_prompt
         self.keep_warm_seconds = keep_warm_seconds
+        self.cpu_threads = cpu_threads or min(8, os.cpu_count() or 4)
+        self.beam_size = max(1, beam_size)
 
         self._model = None
         self._last_used: float = 0.0
@@ -128,7 +132,8 @@ class WhisperTranscriber:
                     self.model_size,
                     device=device,
                     compute_type=compute_type,
-                    cpu_threads=8,
+                    cpu_threads=self.cpu_threads,
+                    num_workers=1,
                 )
             except Exception as e:
                 if device != "cpu":
@@ -139,7 +144,8 @@ class WhisperTranscriber:
                         self.model_size,
                         device="cpu",
                         compute_type="int8",
-                        cpu_threads=8,
+                        cpu_threads=self.cpu_threads,
+                        num_workers=1,
                     )
                 else:
                     raise e
@@ -176,22 +182,25 @@ class WhisperTranscriber:
         try:
             segments, info = model.transcribe(
                 audio,
-                beam_size=1,
+                beam_size=self.beam_size,
                 vad_filter=False,  # Upstream Silero VAD already isolated speech
                 language=language,
                 initial_prompt=initial_prompt,
                 condition_on_previous_text=False,
+                without_timestamps=True,
             )
 
             transcribed_parts = [segment.text.strip() for segment in segments]
             full_text = " ".join(transcribed_parts).strip()
             duration_ms = (time.perf_counter() - start_time) * 1000.0
 
+            audio_len_s = len(audio) / 16000.0
             logger.info(
                 "whisper_transcription_complete",
                 text=full_text,
                 duration_ms=round(duration_ms, 1),
-                audio_len_s=round(len(audio) / 16000.0, 2),
+                audio_len_s=round(audio_len_s, 2),
+                realtime_factor=round(duration_ms / 1000.0 / max(audio_len_s, 0.01), 2),
             )
             return full_text
         except Exception as e:
@@ -207,16 +216,18 @@ class WhisperTranscriber:
                             self.model_size,
                             device="cpu",
                             compute_type="int8",
-                            cpu_threads=8,
+                            cpu_threads=self.cpu_threads,
+                            num_workers=1,
                         )
                         model = self._model
                     segments, info = model.transcribe(
                         audio,
-                        beam_size=1,
+                        beam_size=self.beam_size,
                         vad_filter=False,
                         language=language,
                         initial_prompt=initial_prompt,
                         condition_on_previous_text=False,
+                        without_timestamps=True,
                     )
                     transcribed_parts = [segment.text.strip() for segment in segments]
                     full_text = " ".join(transcribed_parts).strip()
@@ -225,6 +236,15 @@ class WhisperTranscriber:
                 except Exception as retry_err:
                     logger.error("whisper_cpu_retry_failed", error=str(retry_err))
             return ""
+
+    def preload(self) -> None:
+        """Load the model ahead of the first utterance (avoids first-turn delay)."""
+        if os.environ.get("WINNY_MOCK_VOICE") == "1":
+            return
+        try:
+            self._get_model()
+        except Exception as e:
+            logger.warning("whisper_preload_failed", error=str(e))
 
     def unload(self) -> None:
         """Unload model from RAM/VRAM to free memory."""

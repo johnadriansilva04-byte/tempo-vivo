@@ -16,9 +16,82 @@ import time
 from typing import Any, List, Optional
 import structlog
 from config import WinnyConfig
-from llm.base import ToolDefinition
 
 logger = structlog.get_logger("winny.llm.router")
+
+_ACCENTS = str.maketrans({
+    "á": "a", "à": "a", "â": "a", "ã": "a", "ä": "a",
+    "é": "e", "ê": "e", "ë": "e", "í": "i", "î": "i", "ï": "i",
+    "ó": "o", "ô": "o", "õ": "o", "ö": "o", "ú": "u", "û": "u", "ü": "u",
+    "ç": "c", "ñ": "n",
+})
+
+
+def _norm(text: str) -> str:
+    return (text or "").lower().translate(_ACCENTS)
+
+
+# Tools the model always sees: everyday actions plus anything needed to
+# answer or to recover when the user's intent is vague.
+CORE_TOOL_NAMES = (
+    "get_time", "list_directory", "open_path", "open_app", "open_url",
+    "open_url_default_browser", "web_search", "system_stats", "get_volume",
+    "set_volume", "adjust_volume", "mute_volume", "media_play_pause",
+    "media_next", "media_prev", "save_screenshot", "capture_screen",
+    "get_active_window", "type_into_active_window", "press_hotkey",
+    "get_clipboard", "set_clipboard", "remember", "recall", "set_reminder",
+    "set_timer", "notify", "create_folder", "write_file", "read_file",
+    "search_files", "close_app", "focus_app",
+)
+
+_FILE_TOOLS = (
+    "search_files", "read_file", "file_info", "create_folder", "write_file",
+    "append_file", "copy_path", "move_path", "rename_path", "delete_path",
+    "open_path", "list_directory", "zip_path", "unzip_path", "organize_downloads",
+)
+_MEMORY_TOOLS = ("remember", "forget", "recall", "create_note", "search_notes")
+_REMINDER_TOOLS = ("set_reminder", "set_timer", "list_reminders", "cancel_reminder")
+_WEB_TOOLS = ("open_url", "open_url_default_browser", "web_search", "fetch_page")
+_WINDOW_TOOLS = (
+    "get_active_window", "type_into_active_window", "press_hotkey",
+    "search_in_active_browser", "find_and_click_control", "capture_active_window",
+)
+_MEDIA_TOOLS = ("media_play_pause", "media_next", "media_prev", "media_stop")
+_SCREEN_TOOLS = ("save_screenshot", "capture_screen", "vision_click", "vision_type", "vision_scroll")
+_APP_TOOLS = ("open_app", "close_app", "focus_app", "list_running_apps")
+_SHELL_TOOLS = ("run_powershell", "run_cmd")
+_RULE_TOOLS = ("create_file_rule", "list_file_rules", "delete_file_rule")
+_SYSTEM_TOOLS = ("system_stats", "get_volume", "set_volume", "adjust_volume", "mute_volume", "lock_pc", "open_settings_page", "notify")
+_SETTINGS_TOOLS = ("open_settings_page", "get_autostart", "set_autostart")
+_AUDIT_TOOLS = ("view_audit_log", "undo_action")
+
+TOOL_KEYWORDS = {
+    "arquivo": _FILE_TOOLS, "arquivos": _FILE_TOOLS, "pasta": _FILE_TOOLS,
+    "download": _FILE_TOOLS + ("organize_downloads",), "documento": _FILE_TOOLS,
+    "pdf": _FILE_TOOLS, "zip": ("zip_path", "unzip_path"),
+    "compacta": ("zip_path", "unzip_path"), "descompacta": ("unzip_path",),
+    "web": _WEB_TOOLS, "site": _WEB_TOOLS, "pagina": _WEB_TOOLS,
+    "pesquisa": ("web_search", "fetch_page"), "busca": ("web_search", "fetch_page"),
+    "internet": _WEB_TOOLS, "noticia": _WEB_TOOLS,
+    "musica": _MEDIA_TOOLS + ("open_url",), "video": _MEDIA_TOOLS + ("open_url",),
+    "pausa": _MEDIA_TOOLS, "faixa": _MEDIA_TOOLS, "play": _MEDIA_TOOLS,
+    "print": _SCREEN_TOOLS, "tela": _SCREEN_TOOLS, "screenshot": _SCREEN_TOOLS,
+    "janela": _WINDOW_TOOLS, "digita": _WINDOW_TOOLS, "atalho": _WINDOW_TOOLS,
+    "clica": _WINDOW_TOOLS, "tecla": _WINDOW_TOOLS,
+    "lembra": _MEMORY_TOOLS, "memoria": _MEMORY_TOOLS, "nota": _MEMORY_TOOLS,
+    "lembrete": _REMINDER_TOOLS, "timer": _REMINDER_TOOLS, "alarme": _REMINDER_TOOLS,
+    "cpu": _SYSTEM_TOOLS, "ram": _SYSTEM_TOOLS, "disco": _SYSTEM_TOOLS,
+    "bateria": _SYSTEM_TOOLS, "desempenho": _SYSTEM_TOOLS, "status": _SYSTEM_TOOLS,
+    "shell": _SHELL_TOOLS, "powershell": _SHELL_TOOLS, "cmd": _SHELL_TOOLS,
+    "script": _SHELL_TOOLS, "comando": _SHELL_TOOLS,
+    "configuracoes": _SETTINGS_TOOLS, "settings": _SETTINGS_TOOLS,
+    "bluetooth": _SETTINGS_TOOLS, "autostart": _SETTINGS_TOOLS,
+    "desfaz": _AUDIT_TOOLS, "undo": _AUDIT_TOOLS, "auditoria": _AUDIT_TOOLS,
+    "clima": ("get_morning_briefing",), "briefing": ("get_morning_briefing",),
+    "regra": _RULE_TOOLS, "monitorar": _RULE_TOOLS,
+    "app": _APP_TOOLS, "programa": _APP_TOOLS, "fecha": _APP_TOOLS,
+    "focar": _APP_TOOLS, "spotify": _APP_TOOLS,
+}
 
 
 @dataclass
@@ -169,6 +242,41 @@ class LLMRouter:
     # -------------------------------------------------------------------------
     # Tool Filtering for Offline Mode
     # -------------------------------------------------------------------------
+
+    @staticmethod
+    def select_tools_for_text(tools: List[Any], text: str, max_tools: int = 40) -> List[Any]:
+        """Trim the tool list to a core set plus tools relevant to the request.
+
+        Cloudflare's llama can lose the plot with ~55 tool definitions. Sending
+        a focused list improves tool-call accuracy; the orchestrator retries
+        with the full list if the model still refuses.
+        """
+        if len(tools) <= max_tools:
+            return tools
+
+        by_name = {getattr(t, "name", ""): t for t in tools}
+        selected: List[Any] = []
+        seen = set()
+
+        def add(name: str) -> None:
+            tool = by_name.get(name)
+            if tool is not None and name not in seen:
+                seen.add(name)
+                selected.append(tool)
+
+        for name in CORE_TOOL_NAMES:
+            add(name)
+
+        normalized = _norm(text)
+        for keyword, names in TOOL_KEYWORDS.items():
+            if keyword in normalized:
+                for name in names:
+                    add(name)
+
+        if not selected:
+            return tools
+        logger.debug("tools_selected_for_text", total=len(tools), selected=len(selected))
+        return selected
 
     @staticmethod
     def filter_tools_for_offline(tools: List[Any]) -> List[Any]:

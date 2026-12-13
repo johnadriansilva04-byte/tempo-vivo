@@ -48,7 +48,12 @@ class VoiceConfig(BaseModel):
     wake_mode: str = "continuous"  # "ptt" or "continuous"
     language: str = "pt"
     ptt_hotkey: str = "Ctrl+Space"
-    stt_model: str = "small"
+    stt_model: str = "tiny"
+    stt_compute_type: str = "auto"   # auto -> int8 on CPU, float16 on CUDA
+    stt_cpu_threads: int = 0         # 0 = auto (min(8, os.cpu_count()))
+    stt_beam_size: int = 1           # 1 is the fastest usable setting
+    vad_silence_ms: int = 400        # trailing silence that ends an utterance
+    vad_threshold: float = 0.5
     tts_voice: str = "pt-BR-FranciscaNeural"
     tts_engine: str = "edge"
     tts_pitch: str = "+0Hz"

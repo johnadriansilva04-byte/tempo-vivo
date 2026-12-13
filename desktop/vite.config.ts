@@ -24,6 +24,7 @@ export default defineConfig(() => ({
     port: 1420,
     strictPort: true,
     host: host || false,
+    allowedHosts: true,
     hmr: host
       ? {
           protocol: "ws",
@@ -35,5 +36,9 @@ export default defineConfig(() => ({
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
     },
+  },
+  preview: {
+    host: "0.0.0.0",
+    allowedHosts: true,
   },
 }));

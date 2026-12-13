@@ -6,9 +6,9 @@ amplitude for mouth lip-sync, and maintains a circular buffer for VAD/STT.
 
 from collections import deque
 import os
+import queue
 import threading
-import time
-from typing import Callable, List, Optional
+from typing import Callable, Optional
 import numpy as np
 import structlog
 
@@ -92,15 +92,64 @@ class AudioInputManager:
         self._is_running = False
         self._lock = threading.Lock()
 
+        # VAD/STT callbacks run on their own thread so the PortAudio callback
+        # returns immediately; slow inference there caused input overflows.
+        self._frame_queue: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=256)
+        self._worker: Optional[threading.Thread] = None
+        self._worker_stop = threading.Event()
+        self.dropped_frames = 0
+
     @property
     def is_running(self) -> bool:
         return self._is_running
+
+    def _push_frame(self, flat: np.ndarray) -> None:
+        """Non-blocking handoff from the audio callback to the worker thread."""
+        self.ring_buffer.append(flat)
+        if not self.on_frame:
+            return
+        try:
+            self._frame_queue.put_nowait(flat)
+        except queue.Full:
+            # Keep the newest audio; losing the oldest frame beats blocking PortAudio.
+            try:
+                self._frame_queue.get_nowait()
+                self._frame_queue.task_done()
+                self._frame_queue.put_nowait(flat)
+            except queue.Empty:
+                pass
+            self.dropped_frames += 1
+            if self.dropped_frames % 50 == 1:
+                logger.warning("audio_frame_queue_overflow", dropped=self.dropped_frames)
+
+    def _drain_frames(self) -> None:
+        while not self._worker_stop.is_set():
+            try:
+                flat = self._frame_queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                if self.on_frame:
+                    self.on_frame(flat)
+            except Exception as e:
+                logger.error("audio_frame_callback_error", error=str(e))
+            finally:
+                self._frame_queue.task_done()
+
+    def _start_worker(self) -> None:
+        if self._worker and self._worker.is_alive():
+            return
+        self._worker_stop.clear()
+        self._worker = threading.Thread(target=self._drain_frames, name="pracinha-audio", daemon=True)
+        self._worker.start()
 
     def start(self) -> bool:
         """Start microphone audio stream."""
         with self._lock:
             if self._is_running:
                 return True
+
+            self._start_worker()
 
             if os.environ.get("WINNY_MOCK_VOICE") == "1":
                 self._is_running = True
@@ -113,14 +162,10 @@ class AudioInputManager:
                 def audio_callback(indata, frames, time_info, status):
                     if status:
                         logger.warning("audio_stream_status", status=str(status))
+                        if "overflow" in str(status).lower():
+                            logger.warning("audio_input_overflow_detected")
                     # indata shape is (frames, 1) float32
-                    flat = indata[:, 0].copy()
-                    self.ring_buffer.append(flat)
-                    if self.on_frame:
-                        try:
-                            self.on_frame(flat)
-                        except Exception as e:
-                            logger.error("audio_frame_callback_error", error=str(e))
+                    self._push_frame(indata[:, 0].copy())
 
                 self._stream = sd.InputStream(
                     samplerate=self.sample_rate,
@@ -152,7 +197,13 @@ class AudioInputManager:
                     logger.warning("audio_stream_close_error", error=str(e))
                 self._stream = None
             self._is_running = False
-            logger.info("audio_input_stopped")
+
+            self._worker_stop.set()
+            if self._worker:
+                self._worker.join(timeout=1.0)
+                self._worker = None
+            self._frame_queue = queue.Queue(maxsize=256)
+            logger.info("audio_input_stopped", dropped_frames=self.dropped_frames)
 
     def read_buffer(self) -> np.ndarray:
         """Retrieve all currently buffered audio and clear the buffer."""

@@ -13,14 +13,14 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import re
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 import structlog
 
 from config import WinnyConfig
-from llm.base import ToolDefinition
 from llm.factory import create_llm_client, create_ollama_client
-from llm.router import LLMRouter, RouteDecision
+from llm.router import LLMRouter
 from memory.manager import memory_manager
 from protocol import make_message
 from safety.audit import audit_logger
@@ -30,10 +30,28 @@ from safety.kill_switch import kill_switch
 from safety.tiers import SafetyChecker
 from tools import create_default_registry, ToolRegistry
 from tools.starter import get_last_active_path, set_last_active_path
+from voice.wakeword import _skeleton
 
 logger = structlog.get_logger("winny.orchestrator")
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+# The model sometimes answers "não há comando para isso" instead of calling a
+# tool. Detect that and retry once with the full tool list plus a hard nudge.
+_REFUSAL_RE = re.compile(
+    r"nao (?:posso|consigo|tenho (?:um|uma|esse|essa|nenhum|nenhuma|comando|ferramenta|funcao|acesso|capacidade|meio)"
+    r"|ha (?:um |uma |nenhum |nenhuma )?(?:comando|ferramenta|funcao|recurso))"
+    r"|nao fui (?:programad|treinad)|nao estou (?:programad|habilitad|autorizad)"
+    r"|desculpe|sinto muito|infelizmente"
+    r"|como (?:uma )?(?:ia|inteligencia artificial|assistente virtual)"
+    r"|nao (?:e|eh) possivel|sem (?:acesso|capacidade|permissao)"
+)
+
+REFUSAL_NUDGE = (
+    "\n\n[SISTEMA: você TEM ferramentas de desktop disponíveis e DEVE usá-las. "
+    "Nunca responda que não existe comando ou ferramenta. Chame agora a ferramenta "
+    "adequada para executar o pedido do usuário.]"
+)
 
 
 class AgentOrchestrator:
@@ -160,7 +178,10 @@ class AgentOrchestrator:
 
         model = self.router.pick(text)
         system_prompt = self.build_system_prompt(recalled_facts=recalled_facts_str)
-        tool_defs = self.tools.list_definitions()
+
+        all_tool_defs = self.tools.list_definitions()
+        selected_tool_defs = self.router.select_tools_for_text(all_tool_defs, text)
+        tool_defs = selected_tool_defs
 
         # Route to cloud or offline Ollama
         route_decision = self.router.route(text)
@@ -170,7 +191,7 @@ class AgentOrchestrator:
 
         # Scoping in Offline mode: only Tier 0 and Tier 1 tools
         if is_offline:
-            tool_defs = self.router.filter_tools_for_offline(self.tools.list_definitions())
+            tool_defs = self.router.filter_tools_for_offline(selected_tool_defs)
             offline_note = (
                 "\n\n[OFFLINE MODE: Running locally via Ollama. Only Tier 0 (read-only) and Tier 1 (safe actions) "
                 "tools are available. High-risk Tier 2 system tools are disabled.]"
@@ -178,7 +199,7 @@ class AgentOrchestrator:
             system_prompt = self.build_system_prompt(recalled_facts=recalled_facts_str) + offline_note
             await send(make_message("toast", {"level": "info", "text": "Operating in Offline mode with local Ollama. Tier 0 & Tier 1 tools active."}))
         else:
-            tool_defs = self.tools.list_definitions()
+            tool_defs = selected_tool_defs
             system_prompt = self.build_system_prompt(recalled_facts=recalled_facts_str)
 
         # Initialize conversation messages with prior context window
@@ -187,6 +208,7 @@ class AgentOrchestrator:
 
         full_assistant_reply = ""
         max_steps = self.config.llm.max_steps
+        retried_refusal = False
 
         try:
             for step in range(max_steps):
@@ -199,9 +221,10 @@ class AgentOrchestrator:
                 step_has_tool_call = False
                 current_tool_calls: List[Dict[str, Any]] = []
                 step_text = ""
+                pending_emit = ""
 
                 async def _consume_stream(client_to_use, model_to_use, tools_to_use, prompt_to_use):
-                    nonlocal step_text, full_assistant_reply, step_has_tool_call
+                    nonlocal step_text, full_assistant_reply, step_has_tool_call, pending_emit
                     async for ev in client_to_use.stream(
                         model=model_to_use,
                         system_prompt=prompt_to_use,
@@ -210,9 +233,17 @@ class AgentOrchestrator:
                     ):
                         if ev.type == "text_delta" and ev.text:
                             step_text += ev.text
-                            full_assistant_reply += ev.text
-                            # Stream tokens directly to UI
-                            await send(make_message("assistant_delta", {"text": ev.text}))
+                            if step == 0:
+                                # Hold the first sentence so a refusal never
+                                # reaches the UI/TTS before we retry.
+                                pending_emit += ev.text
+                                if self._should_flush_pending(pending_emit):
+                                    full_assistant_reply += pending_emit
+                                    await send(make_message("assistant_delta", {"text": pending_emit}))
+                                    pending_emit = ""
+                            else:
+                                full_assistant_reply += ev.text
+                                await send(make_message("assistant_delta", {"text": ev.text}))
 
                         elif ev.type == "tool_use":
                             step_has_tool_call = True
@@ -246,7 +277,7 @@ class AgentOrchestrator:
                         is_offline = True
                         active_client = self.ollama
                         model = fallback.model
-                        tool_defs = self.router.filter_tools_for_offline(self.tools.list_definitions())
+                        tool_defs = self.router.filter_tools_for_offline(selected_tool_defs)
                         offline_note = (
                             "\n\n[OFFLINE MODE: Running locally via Ollama. Only Tier 0 and Tier 1 tools "
                             "are available. High-risk Tier 2 system tools are disabled.]"
@@ -258,6 +289,7 @@ class AgentOrchestrator:
                         step_has_tool_call = False
                         current_tool_calls.clear()
                         step_text = ""
+                        pending_emit = ""
                         try:
                             await asyncio.wait_for(
                                 _consume_stream(active_client, model, tool_defs, system_prompt),
@@ -271,6 +303,33 @@ class AgentOrchestrator:
                         logger.warning("llm_stream_error", error=str(e))
                         await send(make_message("toast", {"level": "warning", "text": "Winny took longer than expected to think. Please try again!"}))
                         break
+
+                if (
+                    step == 0
+                    and not step_has_tool_call
+                    and not is_offline
+                    and not retried_refusal
+                    and self._looks_like_refusal(step_text)
+                ):
+                    retried_refusal = True
+                    logger.warning(
+                        "llm_refused_without_tool_retrying_full_tools",
+                        reply=step_text[:200],
+                    )
+                    messages[-1] = {
+                        "role": "user",
+                        "content": text + REFUSAL_NUDGE,
+                    }
+                    tool_defs = all_tool_defs
+                    step_text = ""
+                    pending_emit = ""
+                    current_tool_calls.clear()
+                    continue
+
+                if step == 0 and pending_emit:
+                    full_assistant_reply += pending_emit
+                    await send(make_message("assistant_delta", {"text": pending_emit}))
+                    pending_emit = ""
 
                 # If the model called tools, execute them
                 if step_has_tool_call:
@@ -429,6 +488,21 @@ class AgentOrchestrator:
                 self.history = self.history[-(self.max_history_turns * 2):]
 
         return full_assistant_reply
+
+    @staticmethod
+    def _looks_like_refusal(text: str) -> bool:
+        """Heuristic for 'I have no command/tool for that' style replies."""
+        if not text:
+            return False
+        return bool(_REFUSAL_RE.search(_skeleton(text)[:400]))
+
+    def _should_flush_pending(self, pending: str) -> bool:
+        """Flush held first-step text once it is clearly not a refusal."""
+        if self._looks_like_refusal(pending):
+            return False
+        if len(pending) >= 160:
+            return True
+        return bool(re.search(r"[.!?\n]", pending))
 
     async def run_turn(
         self,

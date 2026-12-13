@@ -12,6 +12,8 @@ Três formas:
 - `desktop/` — Electron + React + Vite: janela transparente always-on-top, cobra e olho em canvas
 - Base: adaptado de [Siphon18/Winny](https://github.com/Siphon18/Winny)
 
+📖 Lista completa de comandos: **[MANUAL_DE_ORDENS.md](MANUAL_DE_ORDENS.md)**
+
 ## Rodar (dev)
 ```bash
 cd desktop
@@ -36,7 +38,7 @@ Ou edite `pracinha.toml` → `llm.base_url = "https://api.cloudflare.com/client/
 Sem Cloudflare configurado, o router cai pro Ollama local se instalado (`ollama pull qwen2.5:7b`).
 
 ## Voz
-- STT: faster-whisper `small` multilíngue (pt) — baixa ~500MB na 1ª fala
+- STT: faster-whisper `tiny` multilíngue (pt) — baixa ~75MB na 1ª fala (troque em `pracinha.toml` se quiser mais qualidade)
 - TTS: Edge-TTS `pt-BR-FranciscaNeural` (nuvem, grátis) — troque `tts_voice` no toml
 - Wake word: diga **"Pracinha"** (ou "ei Pracinha") — funciona por texto transcrito
 - PTT manual: `Ctrl+Space` no input ou botão de mic
@@ -50,3 +52,141 @@ Sem Cloudflare configurado, o router cai pro Ollama local se instalado (`ollama 
 - Ferramentas em tiers T0 (leitura) / T1 (escrita segura) / T2 (destrutivo → confirmação na tela)
 - `Ctrl+Shift+F12` = kill switch global
 - Nada de keylogging: presença usa só timestamp do último input
+
+## Códigos de ativação e palavras de chamada (personalizáveis)
+
+A Pracinha aceita **qualquer frase de ativação** que você quiser, além do nome
+dela. Tudo fica em `pracinha.toml`:
+
+```toml
+[voice]
+# várias palavras/frases separadas por vírgula
+wake_word = "pracinha, sentido pra cima, e aí pracinha"
+
+# códigos de rádio: precisam vir JUNTO com o nome ("Câmbio-3, Pracinha, ...")
+radio_codes = ["cambio-3", "cambio-7", "cambio-13", "sentido-pra-cima"]
+```
+
+Regras:
+- `wake_word` aceita lista separada por vírgula. Qualquer uma delas ativa sozinha.
+- `radio_codes` **só ativa junto com o nome** (código + "Pracinha"). Código sozinho não faz nada.
+- Números por extenso funcionam: `cambio-3` também reconhece "câmbio três".
+- Depois de editar, reinicie a Pracinha (`npm run dev`).
+
+Exemplos:
+```
+Câmbio-7, Pracinha, abre o Spotify
+Sentido pra cima, que horas são?
+Câmbio-13, Pracinha, tira um print
+```
+
+## Comandos diretos (instantâneos, sem IA)
+
+Estes não passam pelo LLM — respondem na hora, por voz ou por texto:
+
+| Você fala | Ela faz |
+|---|---|
+| "que horas são" / "que dia é hoje" | horário/data |
+| "abre o Google" / "pesquisa no Google X" | navegador |
+| "abre o YouTube" / "pesquisa no YouTube X" | YouTube |
+| "abre o bloco de notas" / "calculadora" | apps |
+| "abre a pasta de downloads" / "vai para documentos" | pastas |
+| "abre o CapCut" (qualquer app do Menu Iniciar) | abre o app |
+| "volume em 50" / "volume no máximo" | volume |
+| "aumenta o volume" / "diminui o volume em 15" | volume relativo |
+| "qual o volume" | lê o volume |
+| "silencia o som" / "tira o mudo" | mudo |
+| "pausa a música" / "próxima música" / "volta a música" | mídia |
+| "tira um print" / "print da tela" / "screenshot" | salva PNG em `Imagens\Screenshots` |
+| "status do sistema" / "como tá o PC" | CPU/RAM/uptime |
+
+Qualquer coisa fora dessa lista vai para o cérebro (LLM) com as ferramentas de desktop.
+
+## Voz mais rápida (latência)
+
+A transcrição roda em CPU. Se a resposta estiver demorando, ajuste em `pracinha.toml`:
+
+```toml
+[voice]
+stt_model = "tiny"        # "tiny" = rápido; "small"/"base" = melhor qualidade, mais lento
+stt_compute_type = "auto" # int8 no CPU, float16 na GPU
+stt_cpu_threads = 0       # 0 = usa até 8 núcleos
+stt_beam_size = 1         # 1 é o mais rápido
+vad_silence_ms = 400      # silêncio que encerra a fala
+```
+
+Outras melhorias já ativas:
+- O modelo Whisper é pré-carregado no boot (primeira fala não paga o carregamento).
+- Fala durante processamento **não é mais descartada**: entra numa fila e é processada em ordem.
+- A captura de áudio roda numa thread separada (sem "input overflow").
+- Comandos diretos nunca esperam o LLM.
+
+## Iniciar com o Windows (autostart)
+
+Já existe a ferramenta `set_autostart` (T1). Basta pedir:
+
+```
+Pracinha, ativa o autostart
+Pracinha, desativa o autostart
+```
+
+Ela grava a entrada `Pracinha` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+No app empacotado, o caminho do `.exe` é passado pelo Electron via `PRACINHA_APP_EXE`.
+Para checar: peça "o autostart tá ligado?" (ferramenta `get_autostart`).
+
+## Empacotar o .exe
+
+Pré-requisitos no Windows: Node 20+, Python 3.12, `uv`.
+
+```powershell
+# 1. build do sidecar Python (PyInstaller, one-folder)
+cd core
+uv sync --python 3.12
+uv run pyinstaller --noconfirm --name pracinha-core --onedir main.py `
+  --add-data "prompts;prompts" `
+  --collect-all faster_whisper --collect-all ctranslate2 --collect-all edge_tts
+
+# 2. build do app Electron (copia core/dist/pracinha-core para resources/sidecar)
+cd ..\desktop
+npm install
+npm run build
+```
+
+O resultado fica em `desktop/release/`. O `electron-builder.yml` já copia o
+sidecar para `resources/sidecar` e o Electron procura o executável em
+`resources/sidecar/pracinha-core.exe` (fallback: `core\.venv\Scripts\python.exe`
+em dev).
+
+> A API key da Cloudflare continua no Windows Credential Manager — nada de
+> segredo no pacote.
+
+## Testes
+
+```bash
+cd core
+uv run pytest -q
+```
+
+Cobrem: tool calling em duas chamadas (incluindo o fallback de formato da
+Cloudflare), recusa do LLM com retry, seleção de ferramentas, comandos diretos,
+fila de turnos de voz e handoff do áudio.
+
+### Verificação na sua máquina (com a API real)
+
+```powershell
+cd core
+uv run python scripts/verify_tool_calling.py   # BUG 1: duas chamadas com tool call
+uv run python scripts/bench_stt.py --seconds 3 # BUG 2: latência/RTF do Whisper
+```
+
+O primeiro deve terminar com `RESULTADO: tool calling em duas chamadas funcionando.`
+O segundo mostra `RTF` — abaixo de 1.0 significa transcrição mais rápida que o áudio.
+
+### Pré-visualizar a forma de presença
+
+```bash
+cd desktop
+npm run build:renderer
+npx vite preview --port 12001
+# abra http://localhost:12001/?presence=1
+```

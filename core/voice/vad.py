@@ -14,7 +14,7 @@ logger = structlog.get_logger("winny.voice.vad")
 
 VAD_WINDOW_SAMPLES = 512  # Silero VAD chunk size at 16kHz (~32ms)
 DEFAULT_THRESHOLD = 0.5
-DEFAULT_SILENCE_MS = 600.0  # End-of-speech after 600ms of silence
+DEFAULT_SILENCE_MS = 400.0  # End-of-speech after 400ms of silence
 MIN_SPEECH_DURATION_MS = 250.0  # Ignore short noise bursts under 250ms
 
 

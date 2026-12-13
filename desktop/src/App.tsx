@@ -52,7 +52,11 @@ export const App: React.FC = () => {
   // presence: fullscreen transparent overlay, click-through, giant eye
   // compact:  small corner widget with cobra / mini-eye
   // onboarding: large centered window for first-run setup
-  const isPresence = presenceMode === "presence";
+  // ?presence=1 forces the fullscreen form (useful for design previews).
+  const forcePresence =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("presence") === "1";
+  const isPresence = presenceMode === "presence" || forcePresence;
 
   useEffect(() => {
     if (isPresence) {
@@ -254,7 +258,7 @@ export const App: React.FC = () => {
   if (isPresence) {
     return (
       <div className="pracinha-presence">
-        <PracinhaFace size={Math.max(window.innerWidth, window.innerHeight) * 0.9} cursor={cursorPos} />
+        <PracinhaFace cursor={cursorPos} />
         {/* discreet exit hint */}
         <div className="presence-hint">mexa o mouse para a Pracinha se recolher</div>
       </div>

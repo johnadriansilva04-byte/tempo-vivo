@@ -26,10 +26,27 @@ Câmbio-13, Pracinha, fecha o bloco de notas
 ```
 
 > O código **sozinho não funciona** — precisa do nome junto.
-> Pra criar seus próprios códigos, edite `radio_codes` no
-> `pracinha.toml`. Aceita número por extenso ("câmbio três").
+> Aceita número por extenso ("câmbio três").
 
 **Jeito 4 — Digitar** (sem voz): clique nela no canto ou `Ctrl+Space`.
+
+### Criar suas próprias frases e códigos
+
+Abra `pracinha.toml` e edite a seção `[voice]`:
+
+```toml
+[voice]
+# Frases que ativam sozinhas (separe por vírgula)
+wake_word = "pracinha, sentido pra cima, atenção pracinha"
+
+# Códigos de rádio (precisam vir junto com o nome)
+radio_codes = ["cambio-3", "cambio-7", "sentido-pra-cima"]
+```
+
+- Qualquer item de `wake_word` funciona sozinho: "sentido pra cima, abre o Google".
+- Qualquer item de `radio_codes` só funciona com o nome: "câmbio-9, Pracinha, ...".
+- Pode usar hífen, espaço ou número por extenso: `cambio-9` = "câmbio nove".
+- Depois de salvar, feche e abra a Pracinha de novo.
 
 ---
 
@@ -81,7 +98,39 @@ que horas são        → responde na hora, em português
 que dia é hoje      → idem
 calculadora         → abre a calc
 bloco de notas      → abre o notepad
+status do sistema   → CPU, RAM e tempo ligado
+como tá o PC        → idem
 ```
+
+### Volume e som
+```
+volume em 50          → volume em 50%
+volume no máximo      → 100%
+volume no mínimo      → 0%
+aumenta o volume      → +10%
+diminui o volume em 15 → -15%
+qual o volume         → fala o volume atual
+silencia o som        → mudo
+tira o mudo           → volta o som
+```
+
+### Música e vídeo
+```
+pausa a música
+continua a música
+próxima música
+volta a música
+```
+
+### Print
+```
+tira um print        → salva PNG em Imagens\Screenshots
+print da tela
+screenshot
+```
+
+> Tudo isso também funciona digitando no chat (Ctrl+Space) — e responde
+> na hora, sem esperar a IA.
 
 ---
 
@@ -126,7 +175,7 @@ Câmbio-3, Pracinha, pesquisa no Google promoção iPhone
 - **Ctrl+Space**: abre o campo de texto
 - **Escape**: fecha painéis
 - Modo presença (tela cheia de ondas) entra sozinho após 45s sem uso
-  e sai quando você mexe o mouse/teclado por ~20s
+  e volta pro canto quando você mexe o mouse/teclado (cerca de 8s depois)
 
 ---
 
@@ -136,5 +185,9 @@ Câmbio-3, Pracinha, pesquisa no Google promoção iPhone
 2. Diga "Pracinha" ou "sentido pra cima" no início
 3. Se o comando for de abrir programa, tente o nome como aparece
    no Menu Iniciar
-4. Comandos novos podem ser adicionados em `core/direct_commands.py`
+4. Se ela disser que "não há comando", tente de novo: o sistema detecta
+   essa resposta e repete o pedido com todas as ferramentas disponíveis.
+5. Comandos novos podem ser adicionados em `core/direct_commands.py`
    (basta seguir o padrão das regras existentes)
+6. Para voz lenta, troque `stt_model = "tiny"` no `pracinha.toml`
+   (ou `"small"` se o PC for rápido e você quiser mais precisão)

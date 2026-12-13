@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useWinnyStore } from "../store/winnyStore";
 
 interface PracinhaFaceProps {
+  /** Optional fixed size. When omitted the face fills the whole window. */
   size?: number;
   cursor?: { x: number; y: number } | null;
 }
@@ -9,16 +10,31 @@ interface PracinhaFaceProps {
 /**
  * Pracinha presence form — the computer itself comes alive.
  *
- * Not a drawn face: two eyes and a mouth formed by living sound-wave
- * bars (spectrum columns). The waves breathe when idle, surge with her
- * voice, shiver while listening, and drift like embers. The whole
- * screen is her body.
+ * Not a drawn face: two eyes and a mouth formed by living sound-wave bars.
+ * The face is drawn from a single unit (the smaller viewport dimension) so it
+ * stays centered and proportional on any screen. Waves breathe when idle,
+ * surge with her voice, and glow warmer while she listens.
  */
-export const PracinhaFace: React.FC<PracinhaFaceProps> = ({ size = 800, cursor = null }) => {
+export const PracinhaFace: React.FC<PracinhaFaceProps> = ({ size, cursor = null }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { mascotState, lipSyncAmplitude } = useWinnyStore();
   const stateRef = useRef({ mascotState, lipSyncAmplitude, cursor });
   stateRef.current = { mascotState, lipSyncAmplitude, cursor };
+
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window === "undefined" ? 800 : window.innerWidth,
+    h: typeof window === "undefined" ? 800 : window.innerHeight,
+  }));
+
+  useEffect(() => {
+    if (size) return;
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [size]);
+
+  const width = size ?? viewport.w;
+  const height = size ?? viewport.h;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -26,194 +42,274 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({ size = 800, cursor =
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    ctx.scale(dpr, dpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(width * dpr));
+    canvas.height = Math.max(1, Math.floor(height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const cx = size / 2;
-    const cy = size * 0.46;
+    const U = Math.min(width, height);
+    const cx = width / 2;
+    const cy = height * 0.47;
 
-    const EYE_COLS = 30;
-    const MOUTH_COLS = 110;
-    const eyeW = size * 0.16;
-    const eyeH = size * 0.085;
-    const eyeDX = size * 0.155;
-    const mouthW = size * 0.34;
-    const mouthHMax = size * 0.05;
+    const EYE_COLS = 26;
+    const MOUTH_COLS = 72;
+    const eyeHalfW = U * 0.08;
+    const eyeH = U * 0.072;
+    const eyeDX = U * 0.158;
+    const mouthHalfW = U * 0.215;
+    const mouthH = U * 0.052;
 
     let raf = 0;
     const start = performance.now();
-    let gaze = { x: 0, y: 0 };
-    let nextBlink = start + 2600 + Math.random() * 3000;
+    const gaze = { x: 0, y: 0 };
+    let nextBlink = start + 2600 + Math.random() * 2600;
     let blinkStart = -1;
-    const embers: { x: number; y: number; r: number; vy: number; drift: number; life: number; maxLife: number }[] = [];
+    let lastFrame = start;
+    const embers: {
+      x: number; y: number; r: number; vy: number; drift: number; life: number; maxLife: number;
+    }[] = [];
 
-    const bar = (
-      x: number, yBase: number, h: number, w: number,
-      color: string, alpha: number, shadow = 0
+    const roundedBar = (
+      x: number, y: number, w: number, h: number,
+      color: string, alpha: number, glow: number
     ) => {
       if (h < 0.6 || alpha <= 0.01) return;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = color;
-      if (shadow > 0) { ctx.shadowColor = color; ctx.shadowBlur = shadow; }
-      ctx.fillRect(x - w / 2, yBase - h / 2, w, h);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = glow;
+      const r = Math.min(w / 2, h / 2);
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
+      } else {
+        ctx.rect(x - w / 2, y - h / 2, w, h);
+      }
+      ctx.fill();
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     };
 
     const draw = (now: number) => {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
       const t = (now - start) / 1000;
       const st = stateRef.current;
-      const amp = Math.min(1, (st.lipSyncAmplitude || 0) * 2.2);
+      const amp = Math.min(1, (st.lipSyncAmplitude || 0) * 2.4);
       const speaking = st.mascotState === "speaking" || amp > 0.05;
       const listening = st.mascotState === "listening";
       const thinking = st.mascotState === "thinking" || st.mascotState === "working";
       const happy = st.mascotState === "happy" || st.mascotState === "greeting";
       const error = st.mascotState === "error";
 
-      ctx.clearRect(0, 0, size, size);
+      ctx.clearRect(0, 0, width, height);
+
+      // ---------- palette ----------
+      const core = error ? "#ff2d55" : happy ? "#ff9a4d" : listening ? "#ffb347" : "#ff3b30";
+      const hot = error ? "#ff9db0" : happy ? "#ffd0a3" : listening ? "#ffe0b0" : "#ff9a72";
+      const halo = error ? "rgba(255,45,85," : happy ? "rgba(255,154,77," : listening ? "rgba(255,179,71," : "rgba(255,59,48,";
+      const energy = listening ? 1.3 : thinking ? 0.8 : speaking ? 1.5 : 1.0;
+      const breathe = 1 + Math.sin(t * 0.8) * 0.045;
 
       // ---------- gaze ----------
       let tx = 0, ty = 0;
       if (st.cursor) {
-        const wx = window.screenX + size / 2;
-        const wy = window.screenY + size / 2;
+        const wx = window.screenX + width / 2;
+        const wy = window.screenY + height / 2;
         const dx = st.cursor.x - wx;
         const dy = st.cursor.y - wy;
         const d = Math.hypot(dx, dy) || 1;
-        const m = size * 0.012;
+        const m = U * 0.014;
         tx = (dx / d) * Math.min(m, d * 0.02);
         ty = (dy / d) * Math.min(m, d * 0.02);
       } else {
-        const a = t * 0.35;
-        tx = Math.cos(a * 0.7) * size * 0.008 + Math.sin(t * 1.1) * size * 0.004;
-        ty = Math.sin(a * 0.9) * size * 0.005;
+        tx = Math.sin(t * 0.45) * U * 0.007;
+        ty = Math.cos(t * 0.33) * U * 0.004;
       }
-      gaze.x += (tx - gaze.x) * 0.06;
-      gaze.y += (ty - gaze.y) * 0.06;
+      gaze.x += (tx - gaze.x) * Math.min(1, dt * 6);
+      gaze.y += (ty - gaze.y) * Math.min(1, dt * 6);
 
       // ---------- blink ----------
       let lid = 1;
-      if (now > nextBlink) { blinkStart = now; nextBlink = now + 3200 + Math.random() * 3800; }
+      if (now > nextBlink) {
+        blinkStart = now;
+        nextBlink = now + 3200 + Math.random() * 3600;
+      }
       if (blinkStart > 0) {
-        const bt = (now - blinkStart) / 180;
+        const bt = (now - blinkStart) / 170;
         if (bt >= 1) blinkStart = -1;
-        else lid = 1 - Math.sin(bt * Math.PI) * 0.92;
+        else lid = 1 - Math.sin(bt * Math.PI) * 0.94;
       }
 
-      // ---------- palette ----------
-      const core = error ? "#ff2d55" : happy ? "#ff7a3c" : "#ff2d2d";
-      const hot = error ? "#ff8095" : happy ? "#ffb066" : "#ff6a5e";
-      const dim = error ? "rgba(255,45,85," : happy ? "rgba(255,122,60," : "rgba(255,45,45,";
-      const energy = listening ? 1.35 : thinking ? 0.75 : speaking ? 1.6 : 1.0;
-      const breathe = 1 + Math.sin(t * 0.9) * 0.04;
+      // ---------- ambient aura ----------
+      const auraR = U * (0.5 + amp * 0.06);
+      const aura = ctx.createRadialGradient(cx, cy, U * 0.02, cx, cy, auraR);
+      aura.addColorStop(0, halo + (0.07 + amp * 0.1).toFixed(3) + ")");
+      aura.addColorStop(0.45, halo + "0.025)");
+      aura.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, width, height);
 
-      // ---------- faint screen grid (the "computer" body) ----------
-      ctx.strokeStyle = "rgba(255,45,45,0.028)";
+      // ---------- radio dial ring ----------
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.06);
+      ctx.strokeStyle = halo + "0.10)";
       ctx.lineWidth = 1;
-      const grid = size / 24;
-      for (let gx = grid; gx < size; gx += grid) {
-        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, size); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, gx); ctx.lineTo(size, gx); ctx.stroke();
-      }
+      ctx.setLineDash([U * 0.004, U * 0.03]);
+      ctx.beginPath();
+      ctx.arc(0, 0, U * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
 
-      // vignette
-      const vg = ctx.createRadialGradient(cx, cy, size * 0.15, cx, cy, size * 0.75);
-      vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, "rgba(0,0,0,0.55)");
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, size, size);
-
-      // ---------- eyes: spectrum-bar clusters ----------
-      [-1, 1].forEach((side) => {
-        const ex = cx + side * eyeDX + gaze.x;
-        const ey = cy - size * 0.02 + gaze.y;
-        const colW = (eyeW * 2) / EYE_COLS;
-
-        for (let i = 0; i < EYE_COLS; i++) {
-          const u = (i / (EYE_COLS - 1)) * 2 - 1; // -1..1 across eye
-          // elliptical envelope -> eye silhouette
-          const env = Math.sqrt(Math.max(0, 1 - u * u * 0.92));
-          const wave =
-            Math.sin(t * (2.2 + energy) + i * 0.55 + side * 2.1) * 0.5 +
-            Math.sin(t * 3.7 + i * 1.3) * 0.3 +
-            Math.sin(t * 0.9 + i * 0.21 + side) * 0.4;
-          const speech = speaking ? amp * (0.8 + 0.5 * Math.sin(i * 0.9 + t * 9)) : 0;
-          const h = env * eyeH * breathe * energy * (0.35 + 0.45 * (wave * 0.5 + 0.5) + speech * 1.4) * lid;
-          const bx = ex - eyeW + i * colW + colW / 2;
-          const heat = env * (0.6 + 0.4 * Math.sin(i * 0.7 + t));
-          const alpha = Math.min(1, (0.28 + 0.5 * heat) * energy * (listening ? 1.25 : 1));
-          bar(bx, ey, Math.max(1.2, h), colW * 0.62, heat > 0.75 ? hot : core, alpha, heat > 0.8 ? 14 : 8);
-        }
-
-        // faint eye outline
-        ctx.strokeStyle = dim + "0.16)";
-        ctx.lineWidth = 1.5;
+      // corner ticks — small FEB-radio frame
+      const tick = U * 0.02;
+      const pad = U * 0.035;
+      ctx.strokeStyle = halo + "0.16)";
+      ctx.lineWidth = 1.5;
+      const corners: [number, number, number, number][] = [
+        [pad, pad, 1, 1],
+        [width - pad, pad, -1, 1],
+        [pad, height - pad, 1, -1],
+        [width - pad, height - pad, -1, -1],
+      ];
+      corners.forEach(([x, y, sx, sy]) => {
         ctx.beginPath();
-        ctx.ellipse(ex, ey, eyeW, eyeH * 1.15, 0, 0, Math.PI * 2);
+        ctx.moveTo(x, y + sy * tick);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + sx * tick, y);
         ctx.stroke();
       });
 
-      // ---------- mouth: wide waveform jaw ----------
-      const my = cy + size * 0.16 + gaze.y * 0.6;
-      const colW = (mouthW * 2) / MOUTH_COLS;
-      const jawEnv = (u: number) => {
-        // wider in the middle, tapering at corners — a jawline
-        return Math.pow(Math.max(0, 1 - u * u), 0.62);
-      };
+      // ---------- eyes ----------
+      const eyeY = cy - U * 0.05 + gaze.y;
+      const colW = (eyeHalfW * 2) / EYE_COLS;
+      ctx.globalCompositeOperation = "lighter";
+      [-1, 1].forEach((side) => {
+        const ex = cx + side * eyeDX + gaze.x;
+        for (let i = 0; i < EYE_COLS; i++) {
+          const u = (i / (EYE_COLS - 1)) * 2 - 1;
+          // Lens-shaped envelope: tall in the middle, closing at the corners.
+          const env = Math.pow(Math.max(0, 1 - u * u), 0.72);
+          const wave =
+            Math.sin(t * (1.8 + energy) + i * 0.42 + side * 1.7) * 0.5 +
+            Math.sin(t * 3.1 + i * 1.1) * 0.22 +
+            Math.sin(t * 0.7 + i * 0.17 + side) * 0.35;
+          const speech = speaking ? amp * (0.7 + 0.5 * Math.sin(i * 0.8 + t * 9)) : 0;
+          const h = env * eyeH * breathe * energy * (0.62 + 0.32 * wave + speech * 1.1) * lid;
+          const bx = ex - eyeHalfW + i * colW + colW / 2;
+          const heat = env * (0.55 + 0.45 * Math.sin(i * 0.6 + t));
+          roundedBar(
+            bx, eyeY, colW * 0.56, Math.max(1.4, h),
+            heat > 0.72 ? hot : core,
+            Math.min(1, (0.3 + 0.5 * heat) * energy),
+            heat > 0.8 ? 16 : 8
+          );
+        }
+
+        // iris spark
+        if (lid > 0.35) {
+          const iris = ctx.createRadialGradient(ex, eyeY, 0, ex, eyeY, eyeHalfW * 0.55);
+          iris.addColorStop(0, hot);
+          iris.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.globalAlpha = 0.14 * lid;
+          ctx.fillStyle = iris;
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY, eyeHalfW * 0.55, eyeH * 0.9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      });
+
+      // ---------- mouth ----------
+      const mouthY = cy + U * 0.155 + gaze.y * 0.5;
+      const mouthColW = (mouthHalfW * 2) / MOUTH_COLS;
+      const open = listening ? 0.2 : happy ? 0.28 : thinking ? 0.13 : 0.1 + Math.sin(t * 0.7) * 0.02;
       for (let i = 0; i < MOUTH_COLS; i++) {
         const u = (i / (MOUTH_COLS - 1)) * 2 - 1;
-        const env = jawEnv(u);
+        const env = Math.pow(Math.max(0, 1 - u * u), 0.6);
+        // gentle smile: corners sit a touch lower than the center
+        const smile = u * u * U * 0.02;
         const wave =
-          Math.sin(t * (3.1 + amp * 6) + i * 0.32) * 0.45 +
-          Math.sin(t * 5.3 + i * 0.71 + 1.7) * 0.3 +
-          Math.sin(t * 1.4 + i * 0.13) * 0.35;
-        const speech = speaking ? amp * (1.1 + 0.6 * Math.sin(i * 1.4 + t * 11)) : 0;
-        const open = listening ? 0.16 + Math.sin(t * 4) * 0.03 : happy ? 0.22 : thinking ? 0.12 : 0.07 + Math.sin(t * 0.8) * 0.02;
-        const h = env * mouthHMax * (open * 2.4 + Math.abs(wave) * 0.35 + speech * 2.6) * breathe * energy;
-        const bx = cx - mouthW + i * colW + colW / 2;
-        const heat = env * (0.5 + 0.5 * Math.abs(Math.sin(i * 0.5 + t * 2)));
-        bar(bx, my, Math.max(0.8, h), colW * 0.7, heat > 0.7 ? hot : core, Math.min(1, 0.22 + 0.55 * heat) * (speaking ? 1.2 : 1), heat > 0.75 ? 12 : 6);
+          Math.sin(t * (2.6 + amp * 5) + i * 0.28) * 0.4 +
+          Math.sin(t * 4.4 + i * 0.63 + 1.3) * 0.25 +
+          Math.sin(t * 1.2 + i * 0.11) * 0.3;
+        const speech = speaking ? amp * (1 + 0.55 * Math.sin(i * 1.2 + t * 10)) : 0;
+        const h = env * mouthH * (open * 2.1 + Math.abs(wave) * 0.3 + speech * 2.2) * breathe * energy;
+        const bx = cx - mouthHalfW + i * mouthColW + mouthColW / 2;
+        const heat = env * (0.5 + 0.5 * Math.abs(Math.sin(i * 0.42 + t * 1.7)));
+        roundedBar(
+          bx, mouthY + smile, mouthColW * 0.62, Math.max(0.9, h),
+          heat > 0.7 ? hot : core,
+          Math.min(1, 0.2 + 0.5 * heat) * (speaking ? 1.15 : 1),
+          heat > 0.72 ? 12 : 5
+        );
       }
+      ctx.globalCompositeOperation = "source-over";
 
-      // ---------- embers drifting up ----------
-      const emberRate = speaking ? 0.5 : 0.16;
-      if (Math.random() < emberRate && embers.length < 40) {
+      // ---------- embers ----------
+      const emberRate = speaking ? 0.45 : 0.12;
+      if (Math.random() < emberRate && embers.length < 28) {
         embers.push({
-          x: cx + (Math.random() - 0.5) * size * 0.6,
-          y: cy + size * 0.22,
-          r: 1 + Math.random() * 2.6,
-          vy: 0.25 + Math.random() * 0.7,
+          x: cx + (Math.random() - 0.5) * U * 0.5,
+          y: cy + U * 0.2,
+          r: 0.8 + Math.random() * 2.2,
+          vy: 0.2 + Math.random() * 0.6,
           drift: Math.random() * Math.PI * 2,
           life: 1,
           maxLife: 6 + Math.random() * 6,
         });
       }
+      ctx.globalCompositeOperation = "lighter";
       for (let i = embers.length - 1; i >= 0; i--) {
         const p = embers[i];
         p.y -= p.vy * (1 + amp * 4);
-        p.x += Math.sin(t * 1.6 + p.drift) * 0.4;
-        p.life -= 1 / (p.maxLife * 60);
-        if (p.life <= 0 || p.y < -10) { embers.splice(i, 1); continue; }
-        ctx.globalAlpha = 0.35 * p.life * (speaking ? 1.6 : 1);
+        p.x += Math.sin(t * 1.4 + p.drift) * 0.35;
+        p.life -= dt / p.maxLife;
+        if (p.life <= 0 || p.y < -10) {
+          embers.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = 0.28 * p.life * (speaking ? 1.5 : 1);
         ctx.fillStyle = core;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+
+      // ---------- vignette ----------
+      const vg = ctx.createRadialGradient(cx, cy, U * 0.25, cx, cy, U * 0.78);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, width, height);
 
       raf = requestAnimationFrame(draw);
     };
 
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [size]);
+  }, [width, height]);
 
   return (
-    <div style={{ width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-      <canvas ref={canvasRef} style={{ width: size, height: size }} />
+    <div
+      style={{
+        width: size ?? "100vw",
+        height: size ?? "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        pointerEvents: "none",
+        overflow: "hidden",
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{ width: size ?? "100vw", height: size ?? "100vh", display: "block" }}
+      />
     </div>
   );
 };

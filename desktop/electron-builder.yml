@@ -1,0 +1,32 @@
+appId: br.com.pracinha.desktop
+productName: Pracinha
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+
+# Python sidecar (PyInstaller one-folder build) + user config
+extraResources:
+  - from: ../core/dist/pracinha-core
+    to: sidecar
+  - from: ../pracinha.toml
+    to: pracinha.toml
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Pracinha

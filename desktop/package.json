@@ -8,7 +8,7 @@
     "dev:vite": "vite",
     "dev": "node scripts/dev.cjs",
     "build:renderer": "tsc && vite build",
-    "build": "npm run build:renderer && electron-builder",
+    "build": "npm run build:renderer && node scripts/prepare-sidecar.cjs && electron-builder",
     "preview": "vite preview"
   },
   "dependencies": {

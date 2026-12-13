@@ -10,27 +10,50 @@ const fs = require("fs");
 const readline = require("readline");
 
 const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
-const CORE_DIR = path.join(PROJECT_ROOT, "core");
 const IS_DEV = !app.isPackaged && process.env.PRACINHA_DEV !== "0";
+const CORE_DIR = app.isPackaged
+  ? path.join(process.resourcesPath, "sidecar")
+  : path.join(PROJECT_ROOT, "core");
 
 let mainWindow = null;
 let sidecar = null;
 let sidecarInfo = { port: 0, token: "", status: "initializing" };
 let cursorPollTimer = null;
 
-function sidecarPython() {
+function resolveSidecar() {
+  if (app.isPackaged) {
+    const exe = path.join(CORE_DIR, "pracinha-core.exe");
+    if (fs.existsSync(exe)) {
+      return { command: exe, args: [], cwd: process.resourcesPath };
+    }
+  }
   const venvPy = path.join(CORE_DIR, ".venv", "Scripts", "python.exe");
-  return fs.existsSync(venvPy) ? venvPy : "python";
+  const py = fs.existsSync(venvPy) ? venvPy : "python";
+  return { command: py, args: ["main.py"], cwd: CORE_DIR };
+}
+
+function appLoginCommand() {
+  if (app.isPackaged) return `"${process.execPath}"`;
+  // In dev, process.execPath is electron.exe; point it at the desktop app.
+  return `"${process.execPath}" "${path.resolve(__dirname, "..")}"`;
 }
 
 function startSidecar() {
   const token = `pracinha-tok-${crypto.randomUUID()}`;
-  const py = sidecarPython();
-  const child = spawn(py, ["main.py", "--port", "0", "--token", token], {
-    cwd: CORE_DIR,
-    env: { ...process.env, HF_HUB_DISABLE_XET: "1" },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const sidecarCmd = resolveSidecar();
+  const child = spawn(
+    sidecarCmd.command,
+    [...sidecarCmd.args, "--port", "0", "--token", token],
+    {
+      cwd: sidecarCmd.cwd,
+      env: {
+        ...process.env,
+        HF_HUB_DISABLE_XET: "1",
+        PRACINHA_APP_EXE: appLoginCommand(),
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    }
+  );
   sidecar = child;
   sidecarInfo = { port: 0, token, status: "starting" };
 

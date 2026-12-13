@@ -20,7 +20,13 @@ radio_codes = ["cambio-3", "cambio-7", "cambio-13"]
 wake_mode = "continuous"
 language = "pt"
 ptt_hotkey = "Ctrl+Space"
-stt_model = "base"
+# "tiny" = rápido no CPU (recomendado). "small"/"base" = melhor qualidade, mais lento.
+stt_model = "tiny"
+stt_compute_type = "auto"
+stt_cpu_threads = 0
+stt_beam_size = 1
+vad_silence_ms = 400
+vad_threshold = 0.5
 tts_voice = "pt-BR-FranciscaNeural"
 tts_engine = "edge"
 tts_pitch = "+0Hz"

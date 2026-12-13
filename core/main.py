@@ -26,6 +26,7 @@ if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
 
 from protocol import make_message
+from direct_commands import match_direct_command
 from orchestrator import AgentOrchestrator
 from presence import presence_monitor
 from proactive.engine import proactive_engine
@@ -136,7 +137,12 @@ def get_voice_session() -> VoiceSession:
         wake_mode = WakeMode.PUSH_TO_TALK
         wake_words = None
         radio_codes = None
-        stt_model = "small"
+        stt_model = "tiny"
+        stt_compute_type = "auto"
+        stt_cpu_threads = 0
+        stt_beam_size = 1
+        vad_silence_ms = 400.0
+        vad_threshold = 0.5
         try:
             if hasattr(orc, "config") and hasattr(orc.config, "voice"):
                 vc = orc.config.voice
@@ -145,7 +151,12 @@ def get_voice_session() -> VoiceSession:
                 tts_pitch = str(getattr(vc, "tts_pitch", "+0Hz"))
                 tts_rate = str(getattr(vc, "tts_rate", "+0%"))
                 cute_mode = bool(getattr(vc, "cute_animal_mode", False))
-                stt_model = str(getattr(vc, "stt_model", "small"))
+                stt_model = str(getattr(vc, "stt_model", "tiny"))
+                stt_compute_type = str(getattr(vc, "stt_compute_type", "auto"))
+                stt_cpu_threads = int(getattr(vc, "stt_cpu_threads", 0) or 0)
+                stt_beam_size = int(getattr(vc, "stt_beam_size", 1) or 1)
+                vad_silence_ms = float(getattr(vc, "vad_silence_ms", 400) or 400)
+                vad_threshold = float(getattr(vc, "vad_threshold", 0.5) or 0.5)
                 wm = str(getattr(vc, "wake_mode", "ptt")).lower()
                 wake_mode = WakeMode.ALWAYS_LISTENING if wm == "continuous" else WakeMode.PUSH_TO_TALK
                 ww = getattr(vc, "wake_word", None)
@@ -169,6 +180,11 @@ def get_voice_session() -> VoiceSession:
             tts_pitch=tts_pitch,
             tts_rate=tts_rate,
             cute_animal_mode=cute_mode,
+            vad_silence_ms=vad_silence_ms,
+            vad_threshold=vad_threshold,
+            stt_compute_type=stt_compute_type,
+            stt_cpu_threads=stt_cpu_threads,
+            stt_beam_size=stt_beam_size,
         )
     return voice_session
 
@@ -225,6 +241,26 @@ async def handle_client_message(ws: WebSocket, data: Dict[str, Any]):
 
         async def run_turn():
             try:
+                # Fast path: deterministic commands skip the LLM (instant reply).
+                direct = match_direct_command(user_text)
+                if direct is not None:
+                    logger.info("direct_command_matched", tool=direct.tool, source="text")
+                    result = await orc.tools.execute(direct.tool, direct.args)
+                    reply = direct.render(result)
+                    await broadcast(make_message("assistant_delta", {"text": reply}))
+                    if sentence_splitter and vs and vs.tts_player:
+                        for sent in sentence_splitter.feed(reply):
+                            vs.tts_player.feed_sentence(sent)
+                        for sent in sentence_splitter.flush():
+                            vs.tts_player.feed_sentence(sent)
+                        vs.tts_player.finish()
+                        while vs.tts_player.is_speaking:
+                            await asyncio.sleep(0.03)
+                    await broadcast(make_message("amplitude", {"value": 0.0}))
+                    await broadcast(make_message("assistant_done", {}))
+                    await broadcast(make_message("state", {"value": "idle"}))
+                    return
+
                 await orc.handle_user_turn(text=user_text, source="text", emit=emit)
                 if sentence_splitter and vs and vs.tts_player:
                     for sent in sentence_splitter.flush():

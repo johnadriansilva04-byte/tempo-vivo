@@ -12,7 +12,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from voice.wakeword import _skeleton
 import app_launcher
@@ -24,6 +24,18 @@ class DirectCommand:
     args: Dict[str, Any]
     reply: str
     reply_fail: str = "Não consegui executar isso agora."
+    reply_fn: Optional[Callable[[Dict[str, Any]], str]] = None
+
+    def render(self, result: Dict[str, Any]) -> str:
+        """Spoken/printed reply for the tool result."""
+        if not result.get("ok"):
+            return self.reply_fail
+        if self.reply_fn:
+            try:
+                return self.reply_fn(result)
+            except Exception:
+                pass
+        return self.reply
 
 
 _WEEKDAYS_PT = [
@@ -211,6 +223,165 @@ def _build_rules():
         )
 
     rules.append((date_re, date_cmd))
+
+    # --- Relative volume: "aumenta o volume", "diminui o volume em 15" ---
+    volume_up_re = re.compile(
+        r"\b(?:aumenta(?:r)?|sobe(?:r)?|aumenta\s+o\s+volume)\s+(?:o\s+)?volume"
+        r"(?:\s+(?:em|para|pra|a)\s*(\d{1,3}))?\b"
+        r"|\bvolume\s+mais\s+alto\b"
+    )
+    volume_down_re = re.compile(
+        r"\b(?:diminui(?:r)?|abaixa(?:r)?|baixa(?:r)?|reduz(?:ir)?)\s+(?:o\s+)?volume"
+        r"(?:\s+(?:em|para|pra|a)\s*(\d{1,3}))?\b"
+        r"|\bvolume\s+mais\s+baixo\b"
+    )
+
+    def volume_adjust(delta_sign: int):
+        def build(m: "re.Match") -> Optional[DirectCommand]:
+            raw = m.group(1) if m.groups() else None
+            amount = int(raw) if raw else 10
+            delta = delta_sign * max(1, min(100, amount))
+            return DirectCommand(
+                tool="adjust_volume",
+                args={"delta": delta},
+                reply="Volume aumentado." if delta > 0 else "Volume abaixado.",
+            )
+
+        return build
+
+    rules.append((volume_up_re, volume_adjust(1)))
+    rules.append((volume_down_re, volume_adjust(-1)))
+
+    # --- Volume: "volume em 50", "coloca o volume em 70", "volume no máximo" ---
+    volume_set_re = re.compile(
+        r"\b(?:coloca|deixa|bota|poe|ajusta|define|muda|configura)\s+(?:o\s+)?volume"
+        r"\s*(?:em|para|pra|a|no|=|:)?\s*(\d{1,3})\b"
+        r"|\bvolume\s*(?:em|para|pra|a|=|:)\s*(\d{1,3})\b"
+        r"|\bvolume\s+(\d{1,3})\b"
+    )
+    volume_max_re = re.compile(r"\bvolume\s+(?:no\s+|ao\s+)?maximo\b|\bvolume\s+100\b")
+    volume_min_re = re.compile(r"\bvolume\s+(?:no\s+|ao\s+)?minimo\b|\bvolume\s+0\b")
+
+    def volume_set_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        raw = next((g for g in m.groups() if g), None)
+        if raw is None:
+            return None
+        level = max(0, min(100, int(raw)))
+        return DirectCommand(
+            tool="set_volume",
+            args={"level": level},
+            reply=f"Volume em {level}%.",
+        )
+
+    rules.append((volume_max_re, lambda _m: DirectCommand(
+        tool="set_volume", args={"level": 100}, reply="Volume no máximo."
+    )))
+    rules.append((volume_min_re, lambda _m: DirectCommand(
+        tool="set_volume", args={"level": 0}, reply="Volume zerado."
+    )))
+    rules.append((volume_set_re, volume_set_cmd))
+
+    # --- Volume read: "qual o volume", "como tá o volume" ---
+    volume_get_re = re.compile(
+        r"\b(?:qual|quanto|como)\s+(?:e\s+|ta\s+|esta\s+)?(?:o\s+)?volume\b"
+        r"|\bvolume\s+atual\b"
+    )
+
+    def volume_get_cmd(_m) -> Optional[DirectCommand]:
+        def render(result: Dict[str, Any]) -> str:
+            data = result.get("data") or {}
+            if data.get("is_muted"):
+                return "O som tá no mudo."
+            return f"Volume em {data.get('volume_percent', 0)}%."
+
+        return DirectCommand(
+            tool="get_volume", args={}, reply="Consultando volume.", reply_fn=render
+        )
+
+    rules.append((volume_get_re, volume_get_cmd))
+
+    # --- Mute / unmute ---
+    unmute_re = re.compile(
+        r"\b(?:desmuta(?:r)?|tira\s+o\s+mudo|sem\s+mudo|volta\s+o\s+som|"
+        r"liga\s+o\s+som|com\s+som|desilencia(?:r)?)\b"
+    )
+    mute_re = re.compile(
+        r"\b(?:silencia(?:r)?|muta(?:r)?|tira\s+o\s+som|desliga\s+o\s+som|"
+        r"sem\s+som|poe\s+no\s+mudo|coloca\s+no\s+mudo)\b"
+    )
+
+    rules.append((unmute_re, lambda _m: DirectCommand(
+        tool="mute_volume", args={"mute": False}, reply="Som de volta."
+    )))
+    rules.append((mute_re, lambda _m: DirectCommand(
+        tool="mute_volume", args={"mute": True}, reply="Som no mudo."
+    )))
+
+    # --- Media keys: "pausa a música", "próxima faixa" ---
+    media_next_re = re.compile(
+        r"\b(?:proxima|proximo)\s+(?:musica|faixa|video)\b|\bpula\s+(?:a\s+)?(?:musica|faixa|essa)\b"
+    )
+    media_prev_re = re.compile(
+        r"\b(?:musica|faixa|video)\s+anterior\b|\bvolta\s+(?:a\s+)?(?:musica|faixa)\b"
+    )
+    media_pause_re = re.compile(
+        r"\b(?:pausa|pausar)\s+(?:a\s+|o\s+)?(?:musica|video|som)\b"
+        r"|\b(?:continua|retoma|toca)\s+(?:a\s+|o\s+)?(?:musica|video)\b"
+    )
+
+    rules.append((media_next_re, lambda _m: DirectCommand(
+        tool="media_next", args={}, reply="Próxima."
+    )))
+    rules.append((media_prev_re, lambda _m: DirectCommand(
+        tool="media_prev", args={}, reply="Voltando."
+    )))
+    rules.append((media_pause_re, lambda _m: DirectCommand(
+        tool="media_play_pause", args={}, reply="Feito."
+    )))
+
+    # --- Screenshot: "tira um print", "print da tela", "screenshot" ---
+    screenshot_re = re.compile(
+        r"\b(?:tira|tirar|faz|fazer)\s+(?:um\s+)?print\b"
+        r"|\bprint\s+(?:da|de)\s+tela\b"
+        r"|\bprinta(?:r)?\s+(?:a\s+)?tela\b"
+        r"|\bscreenshot\b"
+        r"|\bcaptura(?:r)?\s+(?:a\s+)?tela\b"
+    )
+
+    def screenshot_cmd(_m) -> Optional[DirectCommand]:
+        def render(result: Dict[str, Any]) -> str:
+            path = (result.get("data") or {}).get("path")
+            return f"Print salvo em {path}." if path else "Print salvo."
+
+        return DirectCommand(
+            tool="save_screenshot", args={}, reply="Print salvo.", reply_fn=render
+        )
+
+    rules.append((screenshot_re, screenshot_cmd))
+
+    # --- System stats: "status do sistema", "como tá o PC" ---
+    stats_re = re.compile(
+        r"\bstatus\s+do\s+sistema\b"
+        r"|\bcomo\s+(?:ta|esta)\s+(?:o\s+)?(?:pc|computador|sistema)\b"
+        r"|\buso\s+de\s+(?:cpu|ram|memoria)\b"
+        r"|\bestatisticas\s+do\s+(?:pc|sistema)\b"
+    )
+
+    def stats_cmd(_m) -> Optional[DirectCommand]:
+        def render(result: Dict[str, Any]) -> str:
+            data = result.get("data") or {}
+            cpu = (data.get("cpu") or {}).get("usage_percent", 0)
+            mem = data.get("memory") or {}
+            return (
+                f"CPU em {cpu}%, RAM {mem.get('percent', 0)}% "
+                f"({mem.get('free_gb', 0)} GB livres). De pé há {data.get('uptime', '?')}."
+            )
+
+        return DirectCommand(
+            tool="system_stats", args={}, reply="PC de pé.", reply_fn=render
+        )
+
+    rules.append((stats_re, stats_cmd))
 
     # --- Universal app opener (LAST): "abre o X", "inicia o X", "executa X" ---
     # Resolves any Start Menu shortcut — CapCut, Cursor, Docker, etc.

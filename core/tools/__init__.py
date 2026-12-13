@@ -28,12 +28,14 @@ from tools.system import (
     SystemStatsTool,
     GetVolumeTool,
     SetVolumeTool,
+    AdjustVolumeTool,
     MuteVolumeTool,
     LockPcTool,
     OpenSettingsPageTool,
     NotifyTool,
     GetAutostartTool,
     SetAutostartTool,
+    SaveScreenshotTool,
 )
 from tools.browser import (
     OpenUrlTool,
@@ -124,12 +126,14 @@ def create_default_registry() -> ToolRegistry:
     registry.register(SystemStatsTool())
     registry.register(GetVolumeTool())
     registry.register(SetVolumeTool())
+    registry.register(AdjustVolumeTool())
     registry.register(MuteVolumeTool())
     registry.register(LockPcTool())
     registry.register(OpenSettingsPageTool())
     registry.register(NotifyTool())
     registry.register(GetAutostartTool())
     registry.register(SetAutostartTool())
+    registry.register(SaveScreenshotTool())
 
     # Browser & Web tools (Phase 2 / Manual Section 7.3 & 7.4)
     registry.register(OpenUrlTool())

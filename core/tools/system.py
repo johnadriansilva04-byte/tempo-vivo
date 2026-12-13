@@ -8,11 +8,13 @@ Tools:
 - lock_pc: Instantly lock the Windows desktop workstation
 - open_settings_page: Open Windows 10/11 Settings pages directly (e.g. bluetooth, display, sound)
 - notify: Dispatch Windows desktop notification / toast
+- save_screenshot: Save a PNG screenshot to Pictures\\Screenshots
 """
 
 import ctypes
 from datetime import datetime
 import os
+from pathlib import Path
 import subprocess
 from typing import Any, Dict, Optional
 from pydantic import BaseModel, Field
@@ -176,6 +178,36 @@ class SetVolumeTool(BaseTool):
             }
         except Exception as e:
             return {"ok": False, "data": None, "error": f"Failed to set volume to {level}%: {str(e)}"}
+
+
+class AdjustVolumeInput(BaseModel):
+    delta: int = Field(description="Relative volume change in percentage points, e.g. +10 or -15.")
+
+
+class AdjustVolumeTool(BaseTool):
+    name = "adjust_volume"
+    description = (
+        "Change master volume by a relative amount (e.g. +10 for louder, -10 for quieter). "
+        "Use this for 'aumenta o volume' / 'diminui o volume'."
+    )
+    tier = "T1"
+    input_model = AdjustVolumeInput
+
+    async def run(self, delta: int) -> Dict[str, Any]:
+        try:
+            speakers = _get_speakers_endpoint()
+            current = round(speakers.EndpointVolume.GetMasterVolumeLevelScalar() * 100)
+            target = max(0, min(100, current + delta))
+            speakers.EndpointVolume.SetMasterVolumeLevelScalar(target / 100.0, None)
+            if target > 0 and speakers.EndpointVolume.GetMute():
+                speakers.EndpointVolume.SetMute(0, None)
+            return {
+                "ok": True,
+                "data": {"previous_percent": current, "new_volume_percent": target},
+                "error": None,
+            }
+        except Exception as e:
+            return {"ok": False, "data": None, "error": f"Failed to adjust volume: {str(e)}"}
 
 
 class MuteVolumeInput(BaseModel):
@@ -352,7 +384,18 @@ import sys
 import winreg
 
 RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
-APP_NAME = "Winny"
+APP_NAME = "Pracinha"
+LEGACY_APP_NAMES = ("Winny",)
+
+
+def _autostart_command(custom_path: Optional[str] = None) -> str:
+    """Build the login command: explicit path, Electron-provided exe, or python."""
+    if custom_path:
+        return f'"{custom_path}"'
+    app_exe = os.environ.get("PRACINHA_APP_EXE")
+    if app_exe:
+        return app_exe
+    return f'"{os.path.abspath(sys.argv[0])}"'
 
 
 class GetAutostartInput(BaseModel):
@@ -368,18 +411,21 @@ class GetAutostartTool(BaseTool):
     async def run(self) -> Dict[str, Any]:
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_READ) as key:
-                val, _ = winreg.QueryValueEx(key, APP_NAME)
+                for name in (APP_NAME, *LEGACY_APP_NAMES):
+                    try:
+                        val, _ = winreg.QueryValueEx(key, name)
+                        return {
+                            "ok": True,
+                            "data": {"enabled": True, "command": val, "registry_name": name},
+                            "error": None,
+                        }
+                    except FileNotFoundError:
+                        continue
                 return {
                     "ok": True,
-                    "data": {"enabled": True, "command": val},
+                    "data": {"enabled": False, "command": None},
                     "error": None,
                 }
-        except FileNotFoundError:
-            return {
-                "ok": True,
-                "data": {"enabled": False, "command": None},
-                "error": None,
-            }
         except Exception as e:
             return {"ok": False, "data": None, "error": f"Failed to read autostart registry: {str(e)}"}
 
@@ -398,8 +444,7 @@ class SetAutostartTool(BaseTool):
     async def run(self, enabled: bool, custom_path: Optional[str] = None) -> Dict[str, Any]:
         try:
             if enabled:
-                exe_path = custom_path or os.path.abspath(sys.argv[0])
-                cmd_str = f'"{exe_path}"'
+                cmd_str = _autostart_command(custom_path)
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE) as key:
                     winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, cmd_str)
                 return {
@@ -408,11 +453,12 @@ class SetAutostartTool(BaseTool):
                     "error": None,
                 }
             else:
-                try:
-                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE) as key:
-                        winreg.DeleteValue(key, APP_NAME)
-                except FileNotFoundError:
-                    pass
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE) as key:
+                    for name in (APP_NAME, *LEGACY_APP_NAMES):
+                        try:
+                            winreg.DeleteValue(key, name)
+                        except FileNotFoundError:
+                            pass
                 return {
                     "ok": True,
                     "data": {"enabled": False, "command": None},
@@ -421,3 +467,52 @@ class SetAutostartTool(BaseTool):
         except Exception as e:
             return {"ok": False, "data": None, "error": f"Failed to set autostart: {str(e)}"}
 
+
+
+# ============================================================================
+# 9. save_screenshot
+# ============================================================================
+
+
+class SaveScreenshotInput(BaseModel):
+    folder: Optional[str] = Field(
+        default=None,
+        description="Destination folder. Defaults to Pictures\\Screenshots.",
+    )
+    name: Optional[str] = Field(
+        default=None,
+        description="Optional file name without extension.",
+    )
+
+
+class SaveScreenshotTool(BaseTool):
+    name = "save_screenshot"
+    description = (
+        "Take a screenshot of the whole desktop and save it as a PNG file. "
+        "Use this when the user asks to 'tirar um print' or save a screenshot."
+    )
+    tier = "T1"
+    input_model = SaveScreenshotInput
+
+    async def run(self, folder: Optional[str] = None, name: Optional[str] = None) -> Dict[str, Any]:
+        try:
+            from PIL import ImageGrab
+
+            if folder:
+                dest = Path(os.path.expandvars(os.path.expanduser(folder)))
+            else:
+                dest = Path.home() / "Pictures" / "Screenshots"
+            dest.mkdir(parents=True, exist_ok=True)
+
+            file_name = name or f"pracinha_{datetime.now():%Y%m%d_%H%M%S}"
+            path = dest / f"{file_name}.png"
+
+            img = ImageGrab.grab(all_screens=True)
+            img.save(str(path), "PNG")
+            return {
+                "ok": True,
+                "data": {"path": str(path), "width": img.width, "height": img.height},
+                "error": None,
+            }
+        except Exception as e:
+            return {"ok": False, "data": None, "error": f"Failed to save screenshot: {str(e)}"}
