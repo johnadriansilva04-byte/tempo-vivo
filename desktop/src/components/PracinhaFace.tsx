@@ -62,9 +62,9 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
 
     const eyeHalfW = U * 0.075 * scale;
     const eyeDX = U * 0.16 * scale;
-    const eyeHMax = U * 0.034 * scale;
+    const eyeHMax = U * 0.048 * scale;
     const mouthHalfW = U * 0.17 * scale;
-    const mouthHMax = U * 0.016 * scale;
+    const mouthHMax = U * 0.035 * scale;
 
     // Green code rain, wallpaper only. It lives behind the face.
     const rainFont = Math.max(10, U * 0.010);
@@ -233,17 +233,56 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         roundedBar(ex, eyeY, w * 0.55, Math.max(1.5, h * 0.45), hot, 0.85 * opacity, 10);
       });
 
-      // ---------- mouth: separate red bar, opens with her voice ----------
+      // ---------- mouth: a real frequency spectrum ----------
+      // Vertical bars vibrating with her voice amplitude — not a solid bar.
       const mouthY = cy + U * 0.12 * scale + gaze.y * 0.5;
-      const mouthPulse = speaking ? amp : listening ? 0.25 : 0.06 + Math.sin(t * 0.7) * 0.02;
-      const mh = Math.max(2, mouthHMax * (1 + mouthPulse * 7) * breathe * energy);
-      const mw = mouthHalfW * 2 * (1 + Math.sin(t * 3.1) * 0.03);
-      roundedBar(
-        cx, mouthY, mw, mh,
-        speaking ? hot : core,
-        Math.min(1, 0.5 + mouthPulse) * opacity,
-        16
-      );
+      const BARS = 24;
+      const barGap = (mouthHalfW * 2) / BARS;
+      const speechEnergy = speaking ? Math.min(1.6, 0.35 + amp * 2.2) : listening ? 0.5 : 0.22;
+      for (let i = 0; i < BARS; i++) {
+        const u = (i / (BARS - 1)) * 2 - 1;
+        const env = Math.pow(Math.max(0, 1 - u * u), 0.5); // softer at the edges
+        // pseudo-spectrum: layered sines + per-bar hash so bars don't move in sync
+        const hash = Math.sin(i * 12.9898) * 43758.5453;
+        const jitter = hash - Math.floor(hash);
+        const wave =
+          Math.abs(Math.sin(t * (6 + amp * 14) + i * 0.9 + jitter * 6.28)) * 0.6 +
+          Math.abs(Math.sin(t * 11.3 + i * 1.7 + jitter * 3.0)) * 0.4;
+        const h = Math.max(
+          1.2,
+          env * mouthHMax * speechEnergy * (0.35 + wave * (0.65 + amp * 1.4)) * breathe
+        );
+        roundedBar(
+          cx - mouthHalfW + (i + 0.5) * barGap,
+          mouthY,
+          barGap * 0.55,
+          h,
+          speaking && wave > 0.75 ? hot : core,
+          Math.min(1, 0.45 + wave * 0.4) * opacity,
+          8
+        );
+      }
+
+      // ---------- thinking spinner floating above her head ----------
+      if (thinking) {
+        const sx = cx + gaze.x;
+        const sy = cy - U * 0.16 * scale;
+        const sr = U * 0.028 * scale;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = hot;
+        ctx.lineWidth = Math.max(2, U * 0.006 * scale);
+        ctx.shadowColor = hot;
+        ctx.shadowBlur = 8;
+        ctx.globalAlpha = 0.9 * opacity;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, t * 5.0, t * 5.0 + 4.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 0.62, -t * 7.0, -t * 7.0 + 3.0);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.globalCompositeOperation = "source-over";
 
       // ---------- a few embers, no smoke clouds ----------

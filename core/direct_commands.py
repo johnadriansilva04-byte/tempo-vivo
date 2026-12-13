@@ -412,6 +412,19 @@ def _build_rules():
         "drive": "https://drive.google.com",
         "tradutor": "https://translate.google.com",
         "stackoverflow": "https://stackoverflow.com",
+        # work-mode catalog — same sites, also work as plain commands
+        "github": "https://github.com",
+        "git hub": "https://github.com",
+        "openhands": "https://app.openhands.dev",
+        "open hands": "https://app.openhands.dev",
+        "supabase": "https://supabase.com/dashboard",
+        "supa base": "https://supabase.com/dashboard",
+        "vercel": "https://vercel.com",
+        "versel": "https://vercel.com",
+        "cloudflare": "https://dash.cloudflare.com",
+        "cloud": "https://dash.cloudflare.com",
+        "oracle": "https://cloud.oracle.com",
+        "oracle cloud": "https://cloud.oracle.com",
     }
     site_alts = "|".join(sorted(SITE_URLS, key=len, reverse=True))
     site_re = re.compile(

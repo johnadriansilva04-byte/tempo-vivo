@@ -139,6 +139,7 @@ function createWindow() {
     maximizable: false,
     fullscreenable: false,
     backgroundColor: "#00000000",
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -201,6 +202,7 @@ function createWallpaperWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -272,6 +274,20 @@ ipcMain.handle("set_window_position", (_e, { x, y }) => {
 ipcMain.handle("set_wallpaper_mode", (_e, { enabled }) => {
   if (enabled) createWallpaperWindow();
   else closeWallpaperWindow();
+});
+
+// The corner widget is hidden until Pracinha is actually called
+// (hotkey, wake word, onboarding). The renderer drives show/hide.
+ipcMain.handle("show_widget", () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const b = calcBounds(mainWindow, 150, 170, "bottom_right");
+  mainWindow.setBounds(b);
+  mainWindow.showInactive();
+});
+
+ipcMain.handle("hide_widget", () => {
+  if (!mainWindow || mainWindow.isDestroyed() || isQuitting) return;
+  mainWindow.hide();
 });
 
 ipcMain.handle("set_ignore_cursor_events", (_e, { ignore, forward }) => {

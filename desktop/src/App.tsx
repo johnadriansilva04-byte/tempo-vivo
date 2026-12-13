@@ -1,12 +1,8 @@
 import React, { useCallback, useState, useEffect, useRef } from "react";
 import { invoke } from "./bridge";
-import { MessageSquare, Eye, Repeat, Mic, MicOff, Monitor } from "lucide-react";
 import { wsClient } from "./ws/client";
 import { useWinnyStore } from "./store/winnyStore";
-import { PracinhaCobra } from "./components/PracinhaCobra";
-import { PracinhaEye } from "./components/PracinhaEye";
 import { PracinhaFace } from "./components/PracinhaFace";
-import { MinimalMessageBox } from "./components/MinimalMessageBox";
 import { CompactInputBar } from "./components/CompactInputBar";
 import { OnboardingWizard } from "./components/OnboardingWizard";
 import { useClickThrough } from "./lib/useClickThrough";
@@ -29,8 +25,6 @@ export const App: React.FC = () => {
     pendingConfirmation,
     isAwaitingResponse,
     presenceMode,
-    compactForm,
-    cycleCompactForm,
     cursorPos,
     setCursorPos,
   } = useWinnyStore();
@@ -60,13 +54,42 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (isOnboardingOpen) {
+      invoke("show_widget").catch(() => {});
       // near-fullscreen centered card for setup
       invoke("set_window_bounds", { width: 900, height: 760, position: "center" }).catch(() => {});
+    } else if (isChatOpen) {
+      invoke("show_widget").catch(() => {});
+      invoke("set_window_bounds", { width: 360, height: 420, position: "bottom_right" }).catch(() => {});
     } else {
-      const size = isChatOpen || isMessageBoxOpen ? { w: 480, h: 720 } : { w: 280, h: 340 };
-      invoke("set_window_bounds", { width: size.w, height: size.h, position: "bottom_right" }).catch(() => {});
+      // compact face only — tiny and still, bottom-right corner
+      invoke("set_window_bounds", { width: 150, height: 170, position: "bottom_right" }).catch(() => {});
     }
-  }, [isChatOpen, isMessageBoxOpen, isOnboardingOpen]);
+  }, [isChatOpen, isOnboardingOpen]);
+
+  // Visibility: she only appears when actually called. Active mascot
+  // states (listening/thinking/speaking/working/greeting) show the
+  // widget; after ~10s of idle it hides itself again.
+  const ACTIVE_STATES = new Set([
+    "listening", "thinking", "speaking", "working", "happy", "error",
+  ]);
+  useEffect(() => {
+    if (isOnboardingOpen || isChatOpen) {
+      invoke("show_widget").catch(() => {});
+      return;
+    }
+    if (ACTIVE_STATES.has(mascotState)) {
+      invoke("show_widget").catch(() => {});
+    }
+  }, [mascotState, isOnboardingOpen, isChatOpen]);
+
+  useEffect(() => {
+    if (isOnboardingOpen || isChatOpen) return;
+    if (ACTIVE_STATES.has(mascotState)) return;
+    const t = window.setTimeout(() => {
+      invoke("hide_widget").catch(() => {});
+    }, 10000);
+    return () => window.clearTimeout(t);
+  }, [mascotState, isOnboardingOpen, isChatOpen]);
 
   // Desktop wallpaper layer: permanent — face + green code rain behind
   // every app window, click-through, never closes on its own.
@@ -114,13 +137,11 @@ export const App: React.FC = () => {
       } else if (e.key === "Escape") {
         if (isChatOpen) setChatOpen(false);
         if (isMessageBoxOpen) setIsMessageBoxOpen(false);
-      } else if (e.key === "F8") {
-        cycleCompactForm();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isChatOpen, setChatOpen, isMessageBoxOpen, cycleCompactForm]);
+  }, [isChatOpen, setChatOpen, isMessageBoxOpen]);
 
   const toggleMic = useCallback(() => {
     const state = useWinnyStore.getState();
@@ -292,90 +313,17 @@ export const App: React.FC = () => {
         data-pracinha-interactive
         title="Arrastar"
       />
-      <div className="flex items-end justify-end gap-2 w-full">
-        <MinimalMessageBox
-          isVisible={isMessageBoxOpen}
-          onDismiss={handleMessageBoxCollapse}
-          onCollapse={handleMessageBoxCollapse}
-          onBoxClick={handleMessageBoxCollapse}
-          onQuickAction={(prompt) => wsClient.sendUserText(prompt)}
-        />
-
-        <div className="relative z-40 flex flex-col items-center justify-end shrink-0">
-          {!isMessageBoxOpen && (
-            <button
-              type="button"
-              onClick={handleOpenMessageBox}
-              title="Ver mensagem"
-              className="absolute bottom-1 -left-2 z-50 size-6 rounded-full bg-[#1c1722]/95 backdrop-blur-md border border-[#3a3044] hover:border-[#ff2d2d] text-[#8f8499] hover:text-[#ff2d2d] flex items-center justify-center cursor-pointer shadow-lg"
-            >
-              <MessageSquare className="size-3" />
-            </button>
-          )}
-
-          {compactForm === "eyes" && (
-            <div data-pracinha-interactive onMouseDown={onMascotMouseDown} onDoubleClick={handleMascotDoubleClick} style={{ cursor: "grab" }}>
-              <PracinhaFace size={isChatOpen ? 170 : 220} cursor={cursorPos} />
-            </div>
-          )}
-          {compactForm === "cobra" && (
-            <div data-pracinha-interactive onMouseDown={onMascotMouseDown} style={{ cursor: "grab" }}>
-              <PracinhaCobra
-                size={isChatOpen ? 150 : 185}
-                cursor={cursorPos}
-                onDoubleClick={handleMascotDoubleClick}
-              />
-            </div>
-          )}
-          {compactForm !== "cobra" && compactForm !== "eyes" && (
-            <div data-pracinha-interactive onMouseDown={onMascotMouseDown} onDoubleClick={handleMascotDoubleClick} style={{ cursor: "grab" }}>
-              <PracinhaEye size={compactForm === "eye" ? 140 : 84} cursor={cursorPos} variant={compactForm === "eye" ? "eye" : "mini"} />
-            </div>
-          )}
-
-          {/* form cycler + presence toggle */}
-          <div className="flex gap-1 mt-1">
-            <button
-              type="button"
-              onClick={toggleMic}
-              title={mascotState === "listening" ? "Fechar microfone" : "Falar (Ctrl+Shift+Space)"}
-              className={`size-5 rounded border flex items-center justify-center transition-colors ${
-                mascotState === "listening"
-                  ? "bg-[#43D78B]/20 border-[#43D78B]/50 text-[#43D78B] voice-active-pulse"
-                  : "bg-[#1c1722]/80 border-[#3a3044] text-[#8f8499] hover:text-[#ff2d2d]"
-              }`}
-            >
-              {mascotState === "listening" ? <MicOff className="size-3" /> : <Mic className="size-3" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setWallpaperMode((v) => !v)}
-              title={wallpaperMode ? "Desligar papel de parede" : "Ligar papel de parede"}
-              className={`size-5 rounded border flex items-center justify-center transition-colors ${
-                wallpaperMode
-                  ? "bg-[#ff2d2d]/15 border-[#ff2d2d]/50 text-[#ff6b5c]"
-                  : "bg-[#1c1722]/80 border-[#3a3044] text-[#8f8499] hover:text-[#ff2d2d]"
-              }`}
-            >
-              <Monitor className="size-3" />
-            </button>
-            <button
-              type="button"
-              onClick={cycleCompactForm}
-              title="Trocar forma (F8)"
-              className="size-5 rounded bg-[#1c1722]/80 border border-[#3a3044] text-[#8f8499] hover:text-[#ff2d2d] flex items-center justify-center"
-            >
-              <Repeat className="size-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => wsClient.send("set_presence", { mode: "presence" })}
-              title="Forçar modo presença"
-              className="size-5 rounded bg-[#1c1722]/80 border border-[#3a3044] text-[#8f8499] hover:text-[#ff2d2d] flex items-center justify-center"
-            >
-              <Eye className="size-3" />
-            </button>
-          </div>
+      {/* Just her face — no message box, no button row, no form cycler.
+          Thinking/speaking states live inside the face itself. */}
+      <div className="flex items-end justify-end w-full">
+        <div
+          className="relative z-40 flex flex-col items-center justify-end shrink-0"
+          data-pracinha-interactive
+          onMouseDown={onMascotMouseDown}
+          onDoubleClick={handleMascotDoubleClick}
+          style={{ cursor: "grab" }}
+        >
+          <PracinhaFace size={isChatOpen ? 170 : 150} cursor={cursorPos} />
         </div>
       </div>
 
