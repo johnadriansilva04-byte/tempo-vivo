@@ -1,0 +1,214 @@
+// Pracinha — Electron main process.
+// Supervises the Python sidecar (core/main.py) and owns the transparent
+// always-on-top overlay window.
+
+const { app, BrowserWindow, ipcMain, screen, nativeImage } = require("electron");
+const { spawn } = require("child_process");
+const path = require("path");
+const crypto = require("crypto");
+const fs = require("fs");
+const readline = require("readline");
+
+const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
+const CORE_DIR = path.join(PROJECT_ROOT, "core");
+const IS_DEV = !app.isPackaged && process.env.PRACINHA_DEV !== "0";
+
+let mainWindow = null;
+let sidecar = null;
+let sidecarInfo = { port: 0, token: "", status: "initializing" };
+let cursorPollTimer = null;
+
+function sidecarPython() {
+  const venvPy = path.join(CORE_DIR, ".venv", "Scripts", "python.exe");
+  return fs.existsSync(venvPy) ? venvPy : "python";
+}
+
+function startSidecar() {
+  const token = `pracinha-tok-${crypto.randomUUID()}`;
+  const py = sidecarPython();
+  const child = spawn(py, ["main.py", "--port", "0", "--token", token], {
+    cwd: CORE_DIR,
+    env: { ...process.env, HF_HUB_DISABLE_XET: "1" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  sidecar = child;
+  sidecarInfo = { port: 0, token, status: "starting" };
+
+  const rl = readline.createInterface({ input: child.stdout });
+  rl.on("line", (line) => {
+    const t = line.trim();
+    if (t.startsWith("WINNY_PORT=")) {
+      sidecarInfo.port = parseInt(t.slice("WINNY_PORT=".length), 10);
+      sidecarInfo.status = "running";
+      console.log("[Pracinha] sidecar ready on port", sidecarInfo.port);
+    } else {
+      console.log("[sidecar]", t);
+    }
+  });
+
+  child.on("exit", (code) => {
+    console.error(`[Pracinha] sidecar exited (${code}), restarting in 2s`);
+    sidecarInfo.status = "crashed";
+    sidecar = null;
+    if (!app.isQuitting) setTimeout(startSidecar, 2000);
+  });
+  child.on("error", (err) => {
+    console.error("[Pracinha] sidecar spawn error:", err);
+    sidecarInfo.status = "failed";
+  });
+}
+
+function calcBounds(win, width, height, position) {
+  const display = screen.getDisplayMatching(win.getBounds());
+  const wa = display.workArea; // excludes taskbar
+  const scale = display.scaleFactor || 1;
+  const w = Math.round(width * scale);
+  const h = Math.round(height * scale);
+  const marginX = Math.round(20 * scale);
+  const marginY = Math.round(24 * scale);
+
+  let x, y;
+  switch (position) {
+    case "center":
+      x = wa.x + Math.round((wa.width - w) / 2);
+      y = wa.y + Math.round((wa.height - h) / 2);
+      break;
+    case "bottom_left":
+      x = wa.x + marginX;
+      y = wa.y + wa.height - h - marginY;
+      break;
+    case "bottom_center":
+      x = wa.x + Math.round((wa.width - w) / 2);
+      y = wa.y + wa.height - h - marginY;
+      break;
+    case "top_right":
+      x = wa.x + wa.width - w - marginX;
+      y = wa.y + marginY;
+      break;
+    case "top_left":
+      x = wa.x + marginX;
+      y = wa.y + marginY;
+      break;
+    case "fullscreen":
+      x = wa.x; y = wa.y;
+      return { x, y, width: wa.width, height: wa.height };
+    default: // bottom_right
+      x = wa.x + wa.width - w - marginX;
+      y = wa.y + wa.height - h - marginY;
+  }
+  return { x, y, width: w, height: h };
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 220,
+    height: 240,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: true,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    backgroundColor: "#00000000",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  // Start bottom-right like the original supervisor did
+  const b = calcBounds(mainWindow, 220, 240, "bottom_right");
+  mainWindow.setBounds(b);
+
+  if (IS_DEV) {
+    mainWindow.loadURL("http://localhost:1420");
+  } else {
+    mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  }
+
+  // Global cursor polling for the fullscreen eye (works even when
+  // the window ignores mouse events).
+  cursorPollTimer = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      const p = screen.getCursorScreenPoint();
+      mainWindow.webContents.send("cursor-pos", { x: p.x, y: p.y });
+    } catch (_) {}
+  }, 50);
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+    if (cursorPollTimer) clearInterval(cursorPollTimer);
+  });
+}
+
+// ---- IPC: mirrors the Tauri commands the frontend already calls ----
+
+ipcMain.handle("get_sidecar_connection", () => sidecarInfo);
+ipcMain.handle("ping_sidecar_supervisor", () =>
+  `Supervisor active. Sidecar status: ${sidecarInfo.status}, port: ${sidecarInfo.port}`
+);
+
+ipcMain.handle("set_window_bounds", (_e, { width, height, position }) => {
+  if (!mainWindow) return;
+  const bounds = calcBounds(mainWindow, width, height, position || "bottom_right");
+  mainWindow.setBounds(bounds);
+});
+
+ipcMain.handle("set_screen_position", (_e, { position }) => {
+  if (!mainWindow) return;
+  const [w, h] = mainWindow.getSize();
+  const scale = mainWindow.webContents.getZoomFactor() || 1;
+  const bounds = calcBounds(mainWindow, w / scale, h / scale, position);
+  mainWindow.setPosition(bounds.x, bounds.y);
+});
+
+ipcMain.handle("set_window_position", (_e, { x, y }) => {
+  if (!mainWindow) return;
+  mainWindow.setPosition(Math.round(x), Math.round(y));
+});
+
+ipcMain.handle("set_ignore_cursor_events", (_e, { ignore, forward }) => {
+  if (!mainWindow) return;
+  mainWindow.setIgnoreMouseEvents(!!ignore, { forward: !!forward });
+});
+
+ipcMain.handle("set_presence_fullscreen", (_e, { enabled }) => {
+  if (!mainWindow) return;
+  if (enabled) {
+    const b = calcBounds(mainWindow, 0, 0, "fullscreen");
+    mainWindow.setBounds(b);
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+    mainWindow.setAlwaysOnTop(true, "screen-saver");
+  } else {
+    mainWindow.setIgnoreMouseEvents(false);
+    mainWindow.setAlwaysOnTop(true, "floating");
+  }
+});
+
+app.whenReady().then(() => {
+  startSidecar();
+  createWindow();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("window-all-closed", () => {
+  // Keep running in background like a companion should — hide instead of quit
+  if (mainWindow === null) app.quit();
+});
+
+let isQuitting = false;
+app.on("before-quit", () => {
+  isQuitting = true;
+  if (sidecar) {
+    try { sidecar.kill(); } catch (_) {}
+  }
+});

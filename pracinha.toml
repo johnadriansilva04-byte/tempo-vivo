@@ -1,0 +1,53 @@
+[user]
+name = "Jordão"
+
+[llm]
+provider = "cloudflare"
+# Preencha com seu Account ID da Cloudflare (dashboard -> lado direito da página inicial)
+# ou deixe base_url completo aqui. A API key vai no Credential Manager (ver README).
+base_url = "https://api.cloudflare.com/client/v4/accounts/5123773a9dbba0599ba001539d5c3cbe/ai/v1"
+fast = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+smart = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+local = "qwen2.5:7b-instruct"
+max_steps = 12
+local_only = false
+ollama_base_url = "http://127.0.0.1:11434"
+
+[voice]
+wake_word = "pracinha, sentido pra cima"
+# Codigos de radio: precisam vir junto com o nome ("Câmbio-3, Pracinha, ...")
+radio_codes = ["cambio-3", "cambio-7", "cambio-13"]
+wake_mode = "continuous"
+language = "pt"
+ptt_hotkey = "Ctrl+Space"
+stt_model = "base"
+tts_voice = "pt-BR-FranciscaNeural"
+tts_engine = "edge"
+tts_pitch = "+0Hz"
+tts_rate = "+0%"
+cute_animal_mode = false
+speak_replies = true
+
+[safety]
+allow_roots = ["~"]
+expert_mode = false
+confirm_t2 = true
+undo_retention_days = 7
+
+[paths]
+data_dir = "%LOCALAPPDATA%/Pracinha"
+
+[presence]
+enabled = true
+auto_switch = true
+idle_seconds_full = 45
+idle_seconds_compact = 8
+fullscreen_form = "eye"
+
+[proactive]
+enabled = true
+morning_briefing = true
+morning_briefing_time = "08:30"
+file_watchers = true
+idle_sleep_seconds = 300
+weather_city = "auto"

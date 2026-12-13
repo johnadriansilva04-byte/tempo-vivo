@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Winny demo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f4f1ea;--fg:#2a1a2e;--card:#fff;--bd:#d9d2c5}
+@media(prefers-color-scheme:dark){:root{--bg:#1e1a22;--fg:#f1e9f3;--card:#2a242f;--bd:#443b4b}}
+body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh}
+main{max-width:640px;margin:0 auto;padding:24px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button{font:inherit;padding:8px 12px;border:2px solid var(--fg);background:var(--card);color:var(--fg);border-radius:6px;cursor:pointer}
+button:active{transform:translateY(2px)}
+#winny{position:fixed;right:16px;bottom:16px;cursor:pointer;width:160px;height:160px}
+</style></head><body><main>
+<h1>Winny assistant demo</h1>
+<p>Winny sits in the bottom-right corner. Hover or click her, or force a state:</p>
+<div class="row" id="btns"></div>
+<button id="send">Simulate a chat message</button>
+</main>
+<canvas id="winny"></canvas>
+<script src="winny_assistant.js"></script>
+<script>
+const w=new Winny(document.getElementById('winny'),{base:'strips/',size:160});
+const states=["idle","happy","thinking","listening","talking","working","sleeping","hover","error","approval"];
+const btns=document.getElementById('btns');
+states.forEach(s=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>{poke();w.set(s)};btns.appendChild(b)});
+// idle -> sleeping after 15s of no interaction
+let sleepT; function poke(){clearTimeout(sleepT);sleepT=setTimeout(()=>w.set('sleeping'),15000)} poke();
+const cv=document.getElementById('winny');
+cv.onmouseenter=()=>{poke();w.set('hover')};
+cv.onmouseleave=()=>{w.set('idle')};
+cv.onclick=()=>{poke();w.set('listening',{once:true,loops:3,then:'idle'})};
+// chat flow: listening -> thinking -> working -> talking -> happy -> idle
+document.getElementById('send').onclick=()=>{poke();
+ const seq=[['listening',2],['thinking',2],['working',3],['talking',4],['happy',2]];
+ let t=0;seq.forEach(([s,l])=>{const d=l*{listening:880,thinking:1600,working:720,talking:520,happy:560}[s];setTimeout(()=>w.set(s),t);t+=d});
+ setTimeout(()=>w.set('idle'),t);
+};
+</script></body></html>

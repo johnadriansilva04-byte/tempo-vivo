@@ -1,0 +1,109 @@
+{
+ "frameSize": 320,
+ "gridSize": 40,
+ "states": {
+  "idle": {
+   "frames": 5,
+   "durations": [
+    450,
+    450,
+    450,
+    450,
+    130
+   ],
+   "loop": true
+  },
+  "happy": {
+   "frames": 4,
+   "durations": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "thinking": {
+   "frames": 4,
+   "durations": [
+    400,
+    400,
+    400,
+    400
+   ],
+   "loop": true
+  },
+  "listening": {
+   "frames": 4,
+   "durations": [
+    220,
+    220,
+    220,
+    220
+   ],
+   "loop": true
+  },
+  "talking": {
+   "frames": 4,
+   "durations": [
+    130,
+    130,
+    130,
+    130
+   ],
+   "loop": true
+  },
+  "working": {
+   "frames": 4,
+   "durations": [
+    180,
+    180,
+    180,
+    180
+   ],
+   "loop": true
+  },
+  "sleeping": {
+   "frames": 4,
+   "durations": [
+    500,
+    500,
+    500,
+    500
+   ],
+   "loop": true
+  },
+  "hover": {
+   "frames": 4,
+   "durations": [
+    110,
+    110,
+    110,
+    110
+   ],
+   "loop": true
+  },
+  "error": {
+   "frames": 6,
+   "durations": [
+    90,
+    90,
+    90,
+    90,
+    90,
+    500
+   ],
+   "loop": true
+  },
+  "approval": {
+   "frames": 4,
+   "durations": [
+    220,
+    220,
+    220,
+    220
+   ],
+   "loop": true
+  }
+ }
+}

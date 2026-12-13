@@ -1,0 +1,146 @@
+/* Winny Refined Minimalist Theme (harmonized with demo.html & 320px Pixel Art Look) */
+:root {
+  /* Warm Dark Palette from demo.html */
+  --winny-bg-main: #1E1A22;
+  --winny-bg-card: #2A242F;
+  --winny-bg-secondary: #231C28;
+  --winny-bg-elevated: #352D3C;
+  --winny-border-subtle: #443B4B;
+  --winny-border-hover: #5E5268;
+  --winny-text-main: #F1E9F3;
+  --winny-text-muted: #B8AEBC;
+  --winny-text-dim: #7E7484;
+
+  /* Fox Brand Accent Palette */
+  --winny-accent: #F4963C;
+  --winny-accent-subtle: rgba(244, 150, 60, 0.14);
+  --winny-success: #43D78B;
+  --winny-warning: #FFA94D;
+  --winny-error: #FF6F88;
+
+  --bg-primary: transparent;
+  --bg-card: rgba(42, 36, 47, 0.95);
+  --border-color: #443B4B;
+  --text-primary: #F1E9F3;
+  --text-secondary: #B8AEBC;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--winny-text-main);
+  user-select: none;
+}
+
+/* App Desktop Floating Window */
+.winny-desktop-window {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 12px;
+  background: transparent;
+}
+
+/* Draggable regions */
+[data-tauri-drag-region] {
+  -webkit-app-region: drag;
+}
+
+/* Mascot Container Styling */
+.winny-mascot-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.25));
+  transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.winny-mascot-container:hover {
+  transform: scale(1.03);
+}
+
+.winny-mascot-container:active {
+  transform: scale(0.97);
+}
+
+/* Subtle Scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.24);
+}
+
+/* Soft Voice Pulse Animation */
+@keyframes softPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.voice-active-pulse {
+  animation: softPulse 1.8s infinite;
+}
+
+/* ===== Pracinha presence modes ===== */
+.pracinha-presence {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(10,6,12,0.55) 0%, rgba(5,3,8,0.85) 100%);
+  overflow: hidden;
+}
+
+.presence-hint {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(200, 90, 90, 0.55);
+  pointer-events: none;
+  animation: presence-hint-pulse 3s ease-in-out infinite;
+}
+
+@keyframes presence-hint-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
