@@ -8,6 +8,7 @@ declare global {
       invoke: (cmd: string, args?: any) => Promise<any>;
       onCursorPos: (cb: (pos: { x: number; y: number }) => void) => () => void;
       onVoiceTrigger?: (cb: () => void) => () => void;
+      onWidgetVisibility?: (cb: (visible: boolean) => void) => () => void;
     };
   }
 }

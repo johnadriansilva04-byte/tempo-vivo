@@ -12,4 +12,9 @@ contextBridge.exposeInMainWorld("pracinha", {
     ipcRenderer.on("voice-trigger", handler);
     return () => ipcRenderer.removeListener("voice-trigger", handler);
   },
+  onWidgetVisibility: (cb) => {
+    const handler = (_e, visible) => cb(!!visible);
+    ipcRenderer.on("widget-visibility", handler);
+    return () => ipcRenderer.removeListener("widget-visibility", handler);
+  },
 });

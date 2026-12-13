@@ -82,14 +82,22 @@ export const App: React.FC = () => {
     }
   }, [mascotState, isOnboardingOpen, isChatOpen]);
 
+  // Main reports every show/hide so the auto-hide timer can arm even
+  // when the widget was summoned manually (Ctrl+P) while she is idle.
+  const [widgetVisible, setWidgetVisible] = useState(false);
   useEffect(() => {
-    if (isOnboardingOpen || isChatOpen) return;
+    if (!window.pracinha?.onWidgetVisibility) return;
+    return window.pracinha.onWidgetVisibility(setWidgetVisible);
+  }, []);
+
+  useEffect(() => {
+    if (isOnboardingOpen || isChatOpen || !widgetVisible) return;
     if (ACTIVE_STATES.has(mascotState)) return;
     const t = window.setTimeout(() => {
       invoke("hide_widget").catch(() => {});
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [mascotState, isOnboardingOpen, isChatOpen]);
+  }, [mascotState, isOnboardingOpen, isChatOpen, widgetVisible]);
 
   // Desktop wallpaper layer: permanent — face + green code rain behind
   // every app window, click-through, never closes on its own.

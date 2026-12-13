@@ -20,6 +20,7 @@ import structlog
 from orchestrator import AgentOrchestrator
 from direct_commands import match_direct_command
 import work_mode
+import jokes
 from voice.audio import AudioInputManager
 from voice.stt import WhisperTranscriber
 from voice.turn_queue import SerialTurnQueue
@@ -391,7 +392,21 @@ class VoiceSession:
             self._safe_dispatch(msg)
 
         try:
-            # 0a. Mode flow ("modo trabalho"/"modo lazer") — deterministic
+            # 0a. Joke request — deterministic pick, never repeats, no LLM.
+            joke_reply = jokes.handle(command_text)
+            if joke_reply is not None:
+                logger.info("joke_reply", text=joke_reply[:60])
+                await emit_to_ws({"type": "assistant_delta", "payload": {"text": joke_reply}})
+                for sentence in self._sentence_splitter.feed(joke_reply):
+                    self.tts_player.feed_sentence(sentence)
+                for sentence in self._sentence_splitter.flush():
+                    self.tts_player.feed_sentence(sentence)
+                self.tts_player.finish()
+                self.wake_manager.mark_interaction()
+                await emit_to_ws({"type": "assistant_done", "payload": {}})
+                return
+
+            # 0b. Mode flow ("modo trabalho"/"modo lazer") — deterministic
             mode_reply = work_mode.handle(command_text)
             if mode_reply is not None:
                 logger.info("work_mode_reply", text=mode_reply)

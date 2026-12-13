@@ -278,6 +278,12 @@ ipcMain.handle("set_wallpaper_mode", (_e, { enabled }) => {
 
 // The corner widget is hidden until Pracinha is actually called
 // (hotkey, wake word, onboarding). The renderer drives show/hide.
+function notifyWidgetVisibility() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("widget-visibility", mainWindow.isVisible());
+  }
+}
+
 ipcMain.handle("show_widget", () => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const b = calcBounds(mainWindow, 150, 170, "bottom_right");
@@ -288,6 +294,7 @@ ipcMain.handle("show_widget", () => {
   if (wallpaperWindow && !wallpaperWindow.isDestroyed() && wallpaperWindow.isVisible()) {
     wallpaperWindow.hide();
   }
+  notifyWidgetVisibility();
 });
 
 ipcMain.handle("hide_widget", () => {
@@ -296,6 +303,7 @@ ipcMain.handle("hide_widget", () => {
   if (wallpaperWindow && !wallpaperWindow.isDestroyed() && !wallpaperWindow.isVisible()) {
     wallpaperWindow.showInactive();
   }
+  notifyWidgetVisibility();
 });
 
 ipcMain.handle("set_ignore_cursor_events", (_e, { ignore, forward }) => {
@@ -332,11 +340,18 @@ function registerVoiceHotkey() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isVisible()) {
       mainWindow.hide();
+      if (wallpaperWindow && !wallpaperWindow.isDestroyed() && !wallpaperWindow.isVisible()) {
+        wallpaperWindow.showInactive();
+      }
     } else {
       const b = calcBounds(mainWindow, 150, 170, "bottom_right");
       mainWindow.setBounds(b);
       mainWindow.showInactive();
+      if (wallpaperWindow && !wallpaperWindow.isDestroyed() && wallpaperWindow.isVisible()) {
+        wallpaperWindow.hide();
+      }
     }
+    notifyWidgetVisibility();
   });
   if (!okP) {
     console.warn("[pracinha] Control+P is already used by another app.");
