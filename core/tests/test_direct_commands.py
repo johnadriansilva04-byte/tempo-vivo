@@ -47,6 +47,17 @@ from direct_commands import match_direct_command
         ("abre o gerenciador de tarefas", "open_app", {"app_name_or_path": "taskmgr"}),
         ("minimiza tudo", "press_hotkey", {"hotkey": "win+d"}),
         ("mostra a área de trabalho", "press_hotkey", {"hotkey": "win+d"}),
+        ("clima em São Paulo", "get_weather", {"city": "sao paulo"}),
+        ("como tá o tempo em Recife", "get_weather", {"city": "recife"}),
+        ("pesquisa artigos científicos sobre buracos negros", "search_papers", {"query": "buracos negros", "limit": 3}),
+        ("artigos sobre grafeno", "search_papers", {"query": "grafeno", "limit": 3}),
+        ("terremotos de hoje", "get_earthquakes", {"period": "day", "min_magnitude": 4.5, "limit": 5}),
+        ("onde tá a ISS", "get_iss_location", {}),
+        ("clima espacial", "get_space_weather", {}),
+        ("tempestade solar", "get_space_weather", {}),
+        ("converte 10 km em milhas", "convert_units", {"value": 10.0, "from_unit": "km", "to_unit": "milhas"}),
+        ("quanto é 2+2", "calculate", {"expression": "2+2"}),
+        ("2+2", "calculate", {"expression": "2+2"}),
     ],
 )
 def test_direct_commands(text, tool, args):
@@ -60,6 +71,7 @@ def test_direct_commands(text, tool, args):
 def test_conversation_falls_through_to_llm():
     assert match_direct_command("me explica o que é computação quântica") is None
     assert match_direct_command("qual a capital da França") is None
+    assert match_direct_command("temperatura da cpu") is None
 
 
 def test_render_uses_tool_result():
@@ -80,3 +92,15 @@ def test_render_uses_tool_result():
 def test_render_falls_back_when_tool_fails():
     cmd = match_direct_command("tira um print")
     assert cmd.render({"ok": False, "error": "no display"}) == cmd.reply_fail
+
+
+def test_render_science_results():
+    weather = match_direct_command("clima em São Paulo")
+    reply = weather.render({"ok": True, "data": {
+        "city": "São Paulo", "temperature": 21.5, "condition": "parcialmente nublado",
+        "max": 33.2, "min": 20.8,
+    }})
+    assert "São Paulo" in reply and "21.5" in reply
+
+    calc = match_direct_command("quanto é 2+2")
+    assert calc.render({"ok": True, "data": {"expression": "2+2", "formatted": "4"}}) == "2+2 = 4."

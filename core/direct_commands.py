@@ -685,6 +685,200 @@ def _build_rules():
 
     rules.append((dev_app_re, dev_app_cmd))
 
+    # --- Science & research fast paths (read-only, no LLM) ---
+    def weather_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        temp = d.get("temperature")
+        if temp is None:
+            return "Não consegui ver o clima agora."
+        return (
+            f"{d.get('city', 'Aqui')}: {temp}°C, {d.get('condition', 'tempo indefinido')}. "
+            f"Máxima {d.get('max', '--')}°C, mínima {d.get('min', '--')}°C."
+        )
+
+    weather_re = re.compile(
+        r"\b(?:como\s+(?:ta|esta)\s+(?:o\s+)?(?:tempo|clima)"
+        r"|(?:qual\s+)?(?:o\s+)?clima|temperatura)\b"
+        r"(?:\s+(?:em|no|na|de)\s+(.+))?$"
+    )
+
+    def weather_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        text = _skeleton(m.string)
+        if re.search(r"\b(?:cpu|processador|gpu|placa|hardware)\b", text):
+            return None
+        city = (m.group(1) or "").strip(" ,.!?")
+        city = re.sub(r"^(?:por favor|pf|pra mim|para mim)\s+", "", city)
+        return DirectCommand(
+            tool="get_weather",
+            args={"city": city},
+            reply="Vendo o clima.",
+            reply_fail="Não consegui ver o clima agora.",
+            reply_fn=weather_reply,
+        )
+
+    rules.append((weather_re, weather_cmd))
+
+    def papers_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        items = d.get("results") or []
+        if not items:
+            return "Não achei artigos agora."
+        parts = ["Achei estes artigos:"]
+        for i, paper in enumerate(items[:3], 1):
+            authors = ", ".join((paper.get("authors") or [])[:2])
+            year = paper.get("year") or "s/ data"
+            cites = paper.get("citations")
+            cite_text = f"; {cites} citações" if cites else ""
+            parts.append(f"{i}. {paper.get('title')} ({year}){(' — ' + authors) if authors else ''}{cite_text}.")
+        if items[0].get("url"):
+            parts.append(f"Link do primeiro: {items[0]['url']}")
+        return " ".join(parts)
+
+    papers_re = re.compile(
+        r"\b(?:pesquisa|pesquisar|pesquise|busca|buscar|procura|procurar|acha|achar"
+        r"|me\s+(?:mostra|manda|traz))\s+(?:por\s+)?(?:"
+        r"(?:artigos?|papers?|estudos?|pesquisas?)(?:\s+(?:cientific[oa]s?|academic[oa]s?))?"
+        r"|(?:cientific[oa]s?|academic[oa]s?)"
+        r")\s*(?:sobre|de|em|a\s+respeito\s+de)?\s*(.+)$"
+    )
+
+    def papers_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        query = m.group(1).strip(" ,.!?")
+        query = re.sub(r"^(?:por favor|pf|pra mim|para mim)\s+", "", query)
+        if not query:
+            return None
+        return DirectCommand(
+            tool="search_papers",
+            args={"query": query, "limit": 3},
+            reply="Procurando artigos.",
+            reply_fail="Não achei artigos agora.",
+            reply_fn=papers_reply,
+        )
+
+    rules.append((papers_re, papers_cmd))
+
+    papers_bare_re = re.compile(
+        r"^(?:me\s+)?(?:mostra|manda|traz|busca)?\s*"
+        r"(?:(?:artigos?|papers?|estudos?)(?:\s+(?:cientific[oa]s?|academic[oa]s?))?"
+        r"|(?:cientific[oa]s?|academic[oa]s?))\s+"
+        r"(?:sobre|de|em)\s+(.+)$"
+    )
+    rules.append((papers_bare_re, papers_cmd))
+
+    def quake_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        events = d.get("events") or []
+        if not events:
+            return "Nenhum sismo acima do limite agora."
+        parts = [f"{len(events)} sismos recentes:"]
+        for event in events[:3]:
+            parts.append(f"{event['magnitude']} em {event['place']}.")
+        return " ".join(parts)
+
+    quake_re = re.compile(r"\b(?:terremotos?|sismos?|abalos?\s+sismicos?)\b")
+
+    def quake_cmd(m: "re.Match") -> DirectCommand:
+        text = _skeleton(m.string)
+        period = "week" if "semana" in text else "month" if re.search(r"\bmes\b", text) else "day"
+        mag = 4.5
+        mag_match = re.search(r"(?:magnitude|acima\s+de)\s*(\d+(?:[.,]\d+)?)", text)
+        if mag_match:
+            mag = float(mag_match.group(1).replace(",", "."))
+        return DirectCommand(
+            tool="get_earthquakes",
+            args={"period": period, "min_magnitude": mag, "limit": 5},
+            reply="Vendo os sismos.",
+            reply_fail="Não consegui consultar os sismos.",
+            reply_fn=quake_reply,
+        )
+
+    rules.append((quake_re, quake_cmd))
+
+    def iss_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        if d.get("latitude") is None:
+            return "Não consegui achar a ISS."
+        return (
+            f"ISS em {d['latitude']}, {d['longitude']} — "
+            f"{d.get('altitude_km')} km de altitude, {d.get('velocity_kmh')} km/h."
+        )
+
+    iss_re = re.compile(r"\b(?:iss|estacao\s+espacial)\b")
+
+    rules.append((iss_re, lambda _m: DirectCommand(
+        tool="get_iss_location", args={}, reply="Procurando a ISS.",
+        reply_fail="Não consegui falar com a ISS.", reply_fn=iss_reply,
+    )))
+
+    def space_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        if d.get("kp") is None:
+            return "Não consegui ler o clima espacial."
+        return f"Kp {d['kp']}: {d.get('level', 'sem leitura')}."
+
+    space_re = re.compile(r"\b(?:clima\s+espacial|tempestades?\s+solar(?:es)?|aurora\s+boreal|kp\s*index)\b")
+
+    rules.append((space_re, lambda _m: DirectCommand(
+        tool="get_space_weather", args={}, reply="Lendo o clima espacial.",
+        reply_fail="Não consegui ler o clima espacial.", reply_fn=space_reply,
+    )))
+
+    def convert_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        if d.get("result") is None:
+            return "Não consegui converter."
+        return f"{d['value']} {d['from']} = {d['formatted']}."
+
+    unit_re = re.compile(
+        r"\b(?:converte|converter|transforma|transformar)\s+"
+        r"(-?\d+(?:[.,]\d+)?)\s*([a-z°µ/²³]+)\s+(?:em|para|pra)\s+([a-z°µ/²³]+)"
+    )
+
+    def unit_cmd(m: "re.Match") -> DirectCommand:
+        return DirectCommand(
+            tool="convert_units",
+            args={
+                "value": float(m.group(1).replace(",", ".")),
+                "from_unit": m.group(2),
+                "to_unit": m.group(3),
+            },
+            reply="Convertendo.",
+            reply_fail="Não consegui converter essas unidades.",
+            reply_fn=convert_reply,
+        )
+
+    rules.append((unit_re, unit_cmd))
+
+    def calc_reply(result: Dict[str, Any]) -> str:
+        d = result.get("data") or {}
+        if d.get("formatted") is None:
+            return "Não consegui calcular."
+        return f"{d.get('expression', '')} = {d['formatted']}."
+
+    calc_re = re.compile(
+        r"\b(?:quanto\s+(?:e|eh)|calcula|calcular|resultado\s+de)\s+(.+)$"
+    )
+
+    def calc_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        expr = m.group(1).strip(" ,.!?")
+        if not re.search(r"\d", expr):
+            return None
+        if not re.fullmatch(r"[0-9a-z\s+\-*/().,^%]+", expr):
+            return None
+        return DirectCommand(
+            tool="calculate",
+            args={"expression": expr},
+            reply="Calculando.",
+            reply_fail="Não consegui calcular essa expressão.",
+            reply_fn=calc_reply,
+        )
+
+    rules.append((calc_re, calc_cmd))
+
+    bare_math_re = re.compile(r"^\s*(-?\d+(?:\.\d+)?(?:\s*[+\-*/^%]\s*-?\d+(?:\.\d+)?)+)\s*$")
+
+    rules.append((bare_math_re, calc_cmd))
+
     # --- Universal app opener (LAST): "abre o X", "inicia o X", "executa X" ---
     # Resolves any Start Menu shortcut — CapCut, Cursor, Docker, etc.
     open_re = re.compile(

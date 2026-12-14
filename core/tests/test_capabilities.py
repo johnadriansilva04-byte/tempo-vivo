@@ -14,6 +14,8 @@ from capabilities import handle, is_help_request
         "lista de comandos",
         "comandos de programação",
         "comandos de automação",
+        "comandos de ciência",
+        "comandos científicos",
         "comandos de voz",
     ],
 )
@@ -40,3 +42,10 @@ def test_automation_help_lists_flow_kit():
     assert "n8n" in reply
     assert "Zapier" in reply
     assert "GitHub Actions" in reply
+
+
+def test_science_help_lists_research_kit():
+    reply = handle("comandos de ciência")
+    assert "OpenAlex" in reply
+    assert "terremotos" in reply
+    assert "ISS" in reply

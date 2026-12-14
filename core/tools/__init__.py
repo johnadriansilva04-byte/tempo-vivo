@@ -90,6 +90,15 @@ from tools.vision import (
     VisionScrollTool,
     ResetVisionTaskTool,
 )
+from tools.science import (
+    SearchPapersTool,
+    GetWeatherTool,
+    GetEarthquakesTool,
+    GetIssLocationTool,
+    GetSpaceWeatherTool,
+    ConvertUnitsTool,
+    CalculateTool,
+)
 
 
 def create_default_registry() -> ToolRegistry:
@@ -183,6 +192,15 @@ def create_default_registry() -> ToolRegistry:
     registry.register(ListFileRulesTool())
     registry.register(DeleteFileRuleTool())
     registry.register(GetMorningBriefingTool())
+
+    # Science & research (free APIs, no key)
+    registry.register(SearchPapersTool())
+    registry.register(GetWeatherTool())
+    registry.register(GetEarthquakesTool())
+    registry.register(GetIssLocationTool())
+    registry.register(GetSpaceWeatherTool())
+    registry.register(ConvertUnitsTool())
+    registry.register(CalculateTool())
 
     # Vision Fallback & Computer Use tools (Phase 5)
     registry.register(CaptureScreenTool())

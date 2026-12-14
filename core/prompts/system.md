@@ -37,6 +37,13 @@ EXEMPLOS DE PEDIDO → FERRAMENTA (siga este padrão):
 - "quais apps estão abertos" → list_running_apps()
 - "abre o n8n" / "abre o Zapier" / "abre o GitHub Actions" → open_url_default_browser(...)
 - "modo programação" / "modo automação" → responda com o kit e pergunte quais ferramentas abrir
+- "clima em São Paulo" / "como tá o tempo" → get_weather(city="São Paulo")
+- "pesquisa artigos sobre grafeno" / "papers sobre buracos negros" → search_papers(query="grafeno", limit=3)
+- "terremotos de hoje" / "últimos sismos" → get_earthquakes(period="day", min_magnitude=4.5)
+- "onde tá a ISS" / "estação espacial" → get_iss_location()
+- "clima espacial" / "tempestade solar" → get_space_weather()
+- "converte 10 km em milhas" → convert_units(value=10, from_unit="km", to_unit="milhas")
+- "quanto é 2+2" / "raiz de 9" → calculate(expression="2+2")
 
 
 EXEMPLOS DE ESTILO:

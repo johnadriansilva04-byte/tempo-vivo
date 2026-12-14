@@ -244,6 +244,29 @@ print da tela
 screenshot
 ```
 
+### Ciência e pesquisa (sem IA, sem chave)
+```
+clima em São Paulo
+como tá o tempo em Recife
+temperatura no Rio
+pesquisa artigos científicos sobre buracos negros
+artigos sobre grafeno
+papers sobre CRISPR
+terremotos de hoje
+terremotos da semana acima de 5
+onde tá a ISS
+clima espacial
+tempestade solar
+converte 10 km em milhas
+converte 30 celsius em fahrenheit
+quanto é 2+2
+calcula raiz de 9 + 2^3
+```
+
+Fontes: OpenAlex e PubMed (artigos), Open-Meteo (clima), USGS
+(terremotos), WhereTheISS (ISS), NOAA SWPC (clima espacial). Nenhuma
+precisa de chave.
+
 ### Ajuda e piadas (sem IA)
 ```
 o que você sabe fazer
@@ -251,6 +274,7 @@ quais comandos
 lista de comandos
 comandos de programação
 comandos de automação
+comandos de ciência
 comandos de voz
 conta uma piada
 me faz rir

@@ -15,7 +15,8 @@ _HELP_RE = re.compile(
     r"|\bo\s+que\s+(?:voce|você|vc)\s+(?:sabe|pode|consegue)\s+(?:fazer|faz)\b"
     r"|\bo\s+que\s+(?:da|dá)\s+pra\s+(?:fazer|voce fazer|você fazer)\b"
     r"|\b(?:lista|mostra)\s+(?:de\s+)?comandos\b"
-    r"|\bcomandos\s+de\s+(?:programacao|programação|automacao|automação|voz|pc|sistema)\b"
+    r"|\bcomandos\s+(?:cientificos|científicos)\b"
+    r"|\bcomandos\s+de\s+(?:programacao|programação|automacao|automação|voz|pc|sistema|ciencia|ciência|pesquisa)\b"
     r"|\b(?:suas|tuas)\s+(?:funcoes|funções|capacidades)\b"
 )
 
@@ -28,6 +29,9 @@ _AUTOMATION_RE = re.compile(
     r"(?:automacao|automação|fluxos?|n8n|zapier|make)\b"
 )
 _VOICE_RE = re.compile(r"\bcomandos\s+de\s+(?:voz|radio|rádio)\b")
+_SCIENCE_RE = re.compile(
+    r"\b(?:comandos|funcoes|funções|recursos)\s+de\s+(?:ciencia|ciência|pesquisa|cientificos?|científicos?)\b"
+)
 
 
 def is_help_request(text: str) -> bool:
@@ -59,12 +63,22 @@ def handle(text: str) -> Optional[str]:
             "e aceito ordens curtas. Exemplos: 'Pracinha, que horas são?', "
             "'Câmbio-3, abre o bloco de notas', 'modo trabalho', 'conta uma piada'."
         )
+    if _SCIENCE_RE.search(skel):
+        return (
+            "Kit científico: busco artigos no OpenAlex e PubMed, vejo clima com Open-Meteo, "
+            "terremotos do USGS, posição da ISS, clima espacial da NOAA, converto unidades "
+            "e calculo expressões. Tudo sem chave de API. "
+            "Exemplos: 'pesquisa artigos sobre grafeno', 'clima em São Paulo', "
+            "'terremotos de hoje', 'onde tá a ISS', 'converte 10 km em milhas'."
+        )
 
     return (
         "Sou a Pracinha, sua copilota de desktop. Eu abro programas, pastas e sites; "
         "pesquiso no Google e no YouTube; controlo volume, mídia, print, timer e lembrete; "
         "leio e organizo arquivos; travo o PC; rodo PowerShell e CMD com confirmação; "
         "e tenho visão pra clicar e digitar quando o resto falha. "
+        "Também pesquiso artigos científicos, clima, terremotos, ISS, clima espacial, "
+        "converto unidades e faço cálculos. "
         "Tenho modos trabalho, lazer, programação e automação. "
         "Peça 'comandos de programação' ou 'comandos de automação' pra ver o kit. "
         "E se quiser rir, só pedir uma piada."

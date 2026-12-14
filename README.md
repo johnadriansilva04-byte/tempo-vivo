@@ -127,6 +127,13 @@ Estes não passam pelo LLM — respondem na hora, por voz ou por texto:
 | "conta uma piada" | piada da FEB, sem repetir |
 | "o que você sabe fazer" / "quais comandos" | lista de capacidades |
 | "comandos de programação" / "comandos de automação" | kit de dev/fluxos |
+| "clima em São Paulo" / "como tá o tempo" | clima atual + máxima/mínima |
+| "pesquisa artigos sobre grafeno" | artigos científicos com link |
+| "terremotos de hoje" / "últimos sismos" | sismos do USGS |
+| "onde tá a ISS" | posição, altitude e velocidade |
+| "clima espacial" / "tempestade solar" | índice Kp da NOAA |
+| "converte 10 km em milhas" | conversão de unidades |
+| "quanto é 2+2" / "raiz de 9" | cálculo seguro |
 
 Qualquer coisa fora dessa lista vai para o cérebro (LLM) com as ferramentas de desktop.
 
@@ -142,6 +149,20 @@ modo programação, github e mdn   → abre só os escolhidos
 
 Ela pergunta quais ferramentas abrir; responda com os nomes, `todos` ou
 `cancela`. O catálogo fica em `core/work_mode.py`.
+
+### Ciência e pesquisa (sem chave de API)
+
+Ela consulta fontes científicas de graça, sem token:
+
+- **OpenAlex** e **PubMed** — artigos com título, autores, ano, citações e link.
+- **Open-Meteo** — clima atual, sensação, umidade, vento e máxima/mínima.
+- **USGS** — terremotos recentes por período e magnitude.
+- **WhereTheISS** — posição, altitude e velocidade da Estação Espacial.
+- **NOAA SWPC** — índice Kp e nível de tempestade geomagnética.
+- **Conversor local** — comprimento, massa, temperatura, velocidade, volume, energia, pressão, dados, ângulo e tempo.
+- **Calculadora segura** — raiz, potência, trigonometria, log, fatorial, pi e e.
+
+Tudo isso é T0 (só leitura) e responde na hora, sem passar pelo LLM.
 
 ### Fala corrida e nome falado errado
 
