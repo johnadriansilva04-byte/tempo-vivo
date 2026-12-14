@@ -155,6 +155,8 @@ interface WinnyStore {
   // Mascot state
   mascotState: MascotState;
   lipSyncAmplitude: number;
+  /** 0 = furious, 100 = calm. Shared across windows via localStorage. */
+  patience: number;
 
   // UI state
   isChatOpen: boolean;
@@ -179,6 +181,7 @@ interface WinnyStore {
   setLastError: (error: string | null) => void;
   setPingLatency: (ms: number) => void;
   setMascotState: (state: MascotState) => void;
+  setPatience: (value: number) => void;
   setPresence: (mode: PresenceMode, auto?: boolean) => void;
   cycleCompactForm: () => void;
   setCursorPos: (pos: { x: number; y: number } | null) => void;
@@ -215,6 +218,7 @@ export const useWinnyStore = create<WinnyStore>((set) => ({
 
   mascotState: "idle",
   lipSyncAmplitude: 0.0,
+  patience: 85,
   isChatOpen: false,
   showBubble: true,
   screenPosition: "bottom_right",
@@ -240,6 +244,7 @@ export const useWinnyStore = create<WinnyStore>((set) => ({
   setLastError: (lastError) => set({ lastError }),
   setPingLatency: (pingLatencyMs) => set({ pingLatencyMs }),
   setMascotState: (mascotState) => set({ mascotState }),
+  setPatience: (patience) => set({ patience: Math.max(0, Math.min(100, patience)) }),
   setPresence: (presenceMode, auto) =>
     set((state) => ({
       presenceMode,

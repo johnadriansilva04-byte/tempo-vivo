@@ -240,9 +240,12 @@ Câmbio-3, Pracinha, pesquisa no Google promoção iPhone
 - **Ctrl+Space**: abre o campo de texto
 - **Ctrl+Shift+Space**: abre o microfone para um comando (fecha sozinho)
 - **Escape**: fecha painéis
-- O papel de parede mostra dois olhos finos e uma boca feitos de frequência,
-  com código verde caindo atrás. Quando uma janela cobre, sobram os dois
-  olhinhos pequenos no canto.
+- O papel de parede mostra dois olhos amendoados com íris acesa, pupila em
+  fenda e uma boca em espectro de frequência, com código verde caindo atrás.
+  Quando uma janela cobre, sobram os dois olhinhos pequenos no canto.
+- A cor da tela muda com a paciência dela: verde (calma), âmbar (irritada),
+  laranja (brava) e vermelho pulsante (fúria). Cada comando gasta 8 pontos;
+  um erro gasta 15. Depois de 45s sem uso ela se acalma devagar.
 - Modo presença (tela cheia de ondas) entra sozinho após 45s sem uso
   e volta pro canto quando você mexe o mouse/teclado (cerca de 8s depois)
 

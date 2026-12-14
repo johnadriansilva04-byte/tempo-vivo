@@ -6,6 +6,7 @@ import { PracinhaFace } from "./components/PracinhaFace";
 import { CompactInputBar } from "./components/CompactInputBar";
 import { OnboardingWizard } from "./components/OnboardingWizard";
 import { useClickThrough } from "./lib/useClickThrough";
+import { usePatienceSync, noteInteraction } from "./lib/patience";
 import "./styles/winny.css";
 
 interface SidecarConnectionInfo {
@@ -25,13 +26,14 @@ export const App: React.FC = () => {
     pendingConfirmation,
     setPendingConfirmation,
     isAwaitingResponse,
-    presenceMode,
     cursorPos,
     setCursorPos,
+    messages,
+    lastError,
   } = useWinnyStore();
 
   const [isMessageBoxOpen, setIsMessageBoxOpen] = useState(false);
-  const [wallpaperMode, setWallpaperMode] = useState(
+  const [wallpaperMode] = useState(
     () => localStorage.getItem("pracinha_wallpaper") !== "false"
   );
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(() => {
@@ -39,6 +41,21 @@ export const App: React.FC = () => {
   });
   const collapseTimerRef = useRef<number | null>(null);
   const wasBusyRef = useRef(false);
+
+  // Every command (typed or spoken) wears her patience down. The store adds a
+  // user message for both paths, so this is the single place to count them.
+  const userMessageCount = messages.filter((m) => m.sender === "user").length;
+  const prevUserCount = useRef(userMessageCount);
+  useEffect(() => {
+    if (userMessageCount > prevUserCount.current) noteInteraction(-8);
+    prevUserCount.current = userMessageCount;
+  }, [userMessageCount]);
+
+  useEffect(() => {
+    if (lastError) noteInteraction(-15);
+  }, [lastError]);
+
+  usePatienceSync(true);
 
   // Global cursor feed for eye tracking (Electron main polls OS cursor)
   useEffect(() => {

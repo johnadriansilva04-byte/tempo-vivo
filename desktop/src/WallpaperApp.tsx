@@ -3,6 +3,7 @@ import { invoke } from "./bridge";
 import { wsClient } from "./ws/client";
 import { useWinnyStore } from "./store/winnyStore";
 import { PracinhaFace } from "./components/PracinhaFace";
+import { usePatienceSync } from "./lib/patience";
 
 interface SidecarConnectionInfo {
   port: number;
@@ -16,6 +17,9 @@ interface SidecarConnectionInfo {
  */
 export const WallpaperApp: React.FC = () => {
   const setCursorPos = useWinnyStore((s) => s.setCursorPos);
+
+  // Viewer only: the main window owns the patience clock.
+  usePatienceSync(false);
 
   useEffect(() => {
     if (window.pracinha?.onCursorPos) {

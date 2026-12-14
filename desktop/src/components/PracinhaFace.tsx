@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useWinnyStore } from "../store/winnyStore";
+import { angerFromPatience, moodFromPatience } from "../lib/patience";
 
 interface PracinhaFaceProps {
   /** Optional fixed size. When omitted the face fills the whole window. */
@@ -23,9 +24,9 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
   variant = "presence",
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const { mascotState, lipSyncAmplitude } = useWinnyStore();
-  const stateRef = useRef({ mascotState, lipSyncAmplitude, cursor });
-  stateRef.current = { mascotState, lipSyncAmplitude, cursor };
+  const { mascotState, lipSyncAmplitude, patience } = useWinnyStore();
+  const stateRef = useRef({ mascotState, lipSyncAmplitude, cursor, patience });
+  stateRef.current = { mascotState, lipSyncAmplitude, cursor, patience };
 
   const [viewport, setViewport] = useState(() => ({
     w: typeof window === "undefined" ? 800 : window.innerWidth,
@@ -60,9 +61,9 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
     const scale = wallpaper ? 1.0 : 1;
     const opacity = wallpaper ? 0.95 : 0.95;
 
-    const eyeHalfW = U * 0.075 * scale;
-    const eyeDX = U * 0.16 * scale;
-    const eyeHMax = U * 0.048 * scale;
+    const eyeHalfW = U * 0.105 * scale;
+    const eyeDX = U * 0.175 * scale;
+    const eyeHBase = U * 0.035 * scale;
     const mouthHalfW = U * 0.17 * scale;
     const mouthHMax = U * 0.035 * scale;
 
@@ -107,11 +108,13 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
 
     const draw = (now: number) => {
       const dt = Math.min(0.05, (now - lastFrame) / 1000);
-      lastFrame = now;
-      if (wallpaper && dt < 0.05) {
+      // lastFrame must stay at the last *drawn* frame; updating it before the
+      // gate makes every rAF fail the check and leaves the wallpaper blank.
+      if (wallpaper && dt < 0.03) {
         raf = requestAnimationFrame(draw);
         return;
       }
+      lastFrame = now;
       const t = (now - start) / 1000;
       const st = stateRef.current;
       const amp = Math.min(1, (st.lipSyncAmplitude || 0) * 2.4);
@@ -120,6 +123,8 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
       const thinking = st.mascotState === "thinking" || st.mascotState === "working";
       const happy = st.mascotState === "happy" || st.mascotState === "greeting";
       const error = st.mascotState === "error";
+      const mood = moodFromPatience(st.patience ?? 85);
+      const anger = angerFromPatience(st.patience ?? 85);
 
       ctx.clearRect(0, 0, width, height);
       if (wallpaper) {
@@ -127,12 +132,39 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         ctx.fillRect(0, 0, width, height);
       }
 
-      // ---------- somber ember palette ----------
-      const core = error ? "#ff2d55" : happy ? "#e8894f" : listening ? "#f05a3a" : "#e03a2f";
-      const hot = error ? "#ff9db0" : happy ? "#ffd0a3" : listening ? "#ffb08a" : "#ff9a7a";
-      const halo = error ? "255,45,85" : happy ? "232,137,79" : listening ? "240,90,58" : "224,58,47";
-      const energy = listening ? 1.25 : thinking ? 0.8 : speaking ? 1.45 : 1.0;
-      const breathe = 1 + Math.sin(t * 0.8) * 0.04;
+      // ---------- patience palette ----------
+      // Calm is cold green; anger burns through amber into blood red.
+      const pal =
+        mood === "calm"
+          ? { core: "#5ef0c0", hot: "#dcfff4", halo: "94,240,192", tint: "10,80,72", tintA: 0.3 }
+          : mood === "annoyed"
+            ? { core: "#ffc857", hot: "#fff2c0", halo: "255,200,87", tint: "120,70,10", tintA: 0.34 }
+            : mood === "angry"
+              ? { core: "#ff6b35", hot: "#ffc2a0", halo: "255,107,53", tint: "150,35,12", tintA: 0.4 }
+              : { core: "#ff1a1a", hot: "#ffb8b8", halo: "255,26,26", tint: "120,0,0", tintA: 0.48 };
+      const core = error ? "#ff2d55" : happy ? pal.hot : pal.core;
+      const hot = error ? "#ff9db0" : happy ? "#ffe0b8" : pal.hot;
+      const halo = error ? "255,45,85" : happy ? "255,200,140" : pal.halo;
+      const energy = listening ? 1.25 : thinking ? 0.8 : speaking ? 1.45 : 1.0 + anger * 0.25;
+      const breathe = 1 + Math.sin(t * 0.8) * (0.04 + anger * 0.02);
+
+      // ---------- full-screen mood tint (patience drives the color) ----------
+      if (!size || wallpaper) {
+        const pulse = mood === "furious" ? 0.7 + 0.3 * Math.sin(t * 4.2) : 1;
+        const alpha = pal.tintA * pulse;
+        const tint = ctx.createRadialGradient(cx, cy, U * 0.05, cx, cy, Math.max(width, height) * 0.78);
+        tint.addColorStop(0, `rgba(${pal.tint},${(alpha * 0.3).toFixed(3)})`);
+        tint.addColorStop(0.55, `rgba(${pal.tint},${(alpha * 0.7).toFixed(3)})`);
+        tint.addColorStop(1, `rgba(${pal.tint},${alpha.toFixed(3)})`);
+        ctx.fillStyle = tint;
+        ctx.fillRect(0, 0, width, height);
+
+        const vig = ctx.createRadialGradient(cx, cy, U * 0.28, cx, cy, Math.max(width, height) * 0.78);
+        vig.addColorStop(0, "rgba(0,0,0,0)");
+        vig.addColorStop(1, `rgba(0,0,0,${(wallpaper ? 0.55 : 0.35).toFixed(3)})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // ---------- gaze ----------
       let tx = 0, ty = 0;
@@ -211,35 +243,157 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         ctx.fillRect(cx - shadeR, cy - shadeR, shadeR * 2, shadeR * 2);
       }
 
-      // ---------- eyes: two fat glowing rectangles ----------
-      const eyeY = cy - U * 0.045 * scale + gaze.y;
-      ctx.globalCompositeOperation = "lighter";
+      // ---------- eyes: almond sockets, glowing iris, slit pupil ----------
+      const eyeY = cy - U * 0.05 * scale + gaze.y;
+      const eyeH = eyeHBase * (1 + anger * 0.25) * (thinking ? 0.88 : 1);
+      const jitterX =
+        mood === "furious" && Math.random() < 0.07 ? (Math.random() - 0.5) * U * 0.006 : 0;
+      const jitterY =
+        mood === "furious" && Math.random() < 0.07 ? (Math.random() - 0.5) * U * 0.004 : 0;
 
       [-1, 1].forEach((side) => {
-        const ex = cx + side * eyeDX + gaze.x;
-        const pulse = 0.8 + 0.2 * Math.sin(t * (speaking ? 8 : 1.7) + side * 2.1);
-        const shape =
-          breathe * energy * pulse *
-          (speaking ? 1 + amp * 0.8 : listening ? 1.3 : thinking ? 0.85 : 1) * lid;
-        const h = Math.max(2.5, eyeHMax * shape);
-        const w = Math.max(6, eyeHalfW * 2 * (thinking ? 0.92 : 1));
-        const heat = 0.55 + 0.45 * Math.sin(t * 1.3 + side);
-        roundedBar(
-          ex, eyeY, w, h,
-          heat > 0.7 ? hot : core,
-          Math.min(1, 0.55 + 0.4 * heat) * opacity,
-          22
-        );
-        // bright slit inside each eye
-        roundedBar(ex, eyeY, w * 0.55, Math.max(1.5, h * 0.45), hot, 0.85 * opacity, 10);
+        const ex = cx + side * eyeDX + gaze.x + jitterX;
+        const ey = eyeY + jitterY;
+        const w = eyeHalfW;
+        const h = Math.max(1.5, eyeH * lid);
+        const outerX = ex + side * w;
+        const innerX = ex - side * w;
+        const topOuter = ey - h * (1.55 + anger * 0.15);
+        const topInner = ey - h * (1.55 - anger * 0.95);
+        const bottom = ey + h * 1.05;
+
+        // Deep socket: a skull hollow around the eye, darker as patience burns.
+        ctx.globalCompositeOperation = "source-over";
+        const socketR = w * 1.55;
+        const socket = ctx.createRadialGradient(ex, ey, 0, ex, ey, socketR);
+        socket.addColorStop(0, `rgba(0,0,0,${(0.34 + anger * 0.4).toFixed(3)})`);
+        socket.addColorStop(0.6, `rgba(0,0,0,${(0.16 + anger * 0.22).toFixed(3)})`);
+        socket.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = socket;
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, socketR, h * (2.8 + anger * 2.2), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (lid < 0.22) {
+          ctx.globalAlpha = 0.55 * opacity;
+          ctx.strokeStyle = core;
+          ctx.lineWidth = Math.max(1, U * 0.0018);
+          ctx.beginPath();
+          ctx.moveTo(outerX, ey);
+          ctx.quadraticCurveTo(ex, ey + h * 0.6, innerX, ey);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          return;
+        }
+
+        const eyePath = () => {
+          ctx.beginPath();
+          ctx.moveTo(outerX, ey);
+          ctx.bezierCurveTo(outerX - side * w * 0.42, topOuter, innerX + side * w * 0.42, topInner, innerX, ey);
+          ctx.bezierCurveTo(innerX + side * w * 0.38, bottom, outerX - side * w * 0.38, bottom, outerX, ey);
+          ctx.closePath();
+        };
+
+        // Sclera: near-black, so the iris and slit are the only light.
+        ctx.save();
+        eyePath();
+        ctx.clip();
+        ctx.fillStyle = "rgba(4,6,8,0.98)";
+        ctx.fillRect(ex - w, ey - h * 2, w * 2, h * 4);
+
+        // Iris glow.
+        ctx.globalCompositeOperation = "lighter";
+        const irisR = h * 1.55;
+        const iris = ctx.createRadialGradient(ex, ey, 0, ex, ey, irisR);
+        iris.addColorStop(0, hot);
+        iris.addColorStop(0.35, core);
+        iris.addColorStop(0.8, `rgba(${halo},0.35)`);
+        iris.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = iris;
+        ctx.beginPath();
+        ctx.arc(ex, ey, irisR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = (0.55 + anger * 0.35) * opacity;
+        ctx.strokeStyle = hot;
+        ctx.lineWidth = Math.max(1, U * 0.0016);
+        ctx.beginPath();
+        ctx.arc(ex, ey, irisR * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // The sound-wave signature lives inside the iris.
+        const bars = 13;
+        const barW = (w * 1.15) / bars;
+        for (let i = 0; i < bars; i++) {
+          const u = (i / (bars - 1)) * 2 - 1;
+          const env = Math.pow(Math.max(0, 1 - u * u), 0.5);
+          const wave = 0.5 + 0.5 * Math.sin(t * (3.2 + energy) + i * 0.9 + side);
+          const bh = Math.max(0.7, env * h * (0.18 + wave * 0.28 + anger * 0.18) * energy);
+          roundedBar(
+            ex - w * 0.575 + i * barW + barW / 2, ey, barW * 0.42, bh,
+            wave > 0.7 ? hot : core, 0.55, 8 + anger * 10
+          );
+        }
+
+        // Slit pupil.
+        ctx.globalCompositeOperation = "source-over";
+        const slitH = Math.max(2, h * (1.25 + anger * 0.45));
+        const slitW = Math.max(1.4, w * 0.045);
+        ctx.fillStyle = `rgba(${halo},${(0.14 + anger * 0.14).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, slitW * 3.4, slitH * 0.95, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.96 * opacity;
+        ctx.fillStyle = "#020304";
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, slitW, slitH, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = (0.4 + 0.5 * anger) * opacity;
+        ctx.strokeStyle = hot;
+        ctx.lineWidth = Math.max(1, U * 0.0012);
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, slitW * 1.35, slitH * 1.02, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        // Heavy upper lid / lash line.
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = (0.6 + anger * 0.35) * opacity;
+        ctx.strokeStyle = "#020304";
+        ctx.lineWidth = Math.max(1.5, U * 0.0035);
+        ctx.beginPath();
+        ctx.moveTo(outerX, ey);
+        ctx.bezierCurveTo(outerX - side * w * 0.42, topOuter, innerX + side * w * 0.42, topInner, innerX, ey);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // Angry brow: outer end high, inner end low.
+        if (anger > 0.08) {
+          const browOuterX = outerX + side * w * 0.1;
+          const browInnerX = innerX - side * w * 0.1;
+          const browOuterY = ey - h * (2.0 + anger * 0.8);
+          const browInnerY = ey - h * (1.2 - anger * 0.35);
+          ctx.globalAlpha = (0.2 + 0.65 * anger) * opacity;
+          ctx.strokeStyle = core;
+          ctx.lineWidth = Math.max(1.5, U * 0.0042 * scale);
+          ctx.beginPath();
+          ctx.moveTo(browOuterX, browOuterY);
+          ctx.quadraticCurveTo(ex, ey - h * (1.8 + anger * 0.4), browInnerX, browInnerY);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
       });
+      ctx.globalCompositeOperation = "lighter";
 
       // ---------- mouth: a real frequency spectrum ----------
       // Vertical bars vibrating with her voice amplitude — not a solid bar.
       const mouthY = cy + U * 0.12 * scale + gaze.y * 0.5;
       const BARS = 24;
       const barGap = (mouthHalfW * 2) / BARS;
-      const speechEnergy = speaking ? Math.min(1.6, 0.35 + amp * 2.2) : listening ? 0.5 : 0.22;
+      const speechEnergy = speaking ? Math.min(1.6, 0.35 + amp * 2.2) : listening ? 0.5 : 0.32;
       for (let i = 0; i < BARS; i++) {
         const u = (i / (BARS - 1)) * 2 - 1;
         const env = Math.pow(Math.max(0, 1 - u * u), 0.5); // softer at the edges

@@ -49,9 +49,14 @@ Sem Cloudflare configurado, o router cai pro Ollama local se instalado (`ollama 
 - `Ctrl+Space` abre o campo de texto (sem voz).
 
 ## Presença
-- **Papel de parede (padrão)**: uma camada atrás das janelas mostra os dois
-  olhos finos + boca em onda sonora, com chuva de código verde estilo Matrix.
-  O botão de monitor no canto liga/desliga.
+- **Papel de parede (padrão)**: uma camada atrás das janelas mostra dois olhos
+  amendoados com íris acesa, pupila em fenda e uma boca em espectro de
+  frequência, com chuva de código verde estilo Matrix. O botão de monitor no
+  canto liga/desliga.
+- A tela muda de cor conforme a **paciência** dela: verde frio (calma),
+  âmbar (irritada), laranja (brava) e vermelho pulsante (fúria). Cada comando
+  gasta 8 pontos; um erro gasta 15. Depois de 45s sem uso ela se acalma
+  devagar. A paciência fica salva entre reinícios.
 - No canto fica a presença pequena (dois olhos) sempre por cima; `F8` alterna
   olhos → cobra → mini-olho.
 - `presence.idle_seconds_full` (padrão 45s) → rosto fullscreen
