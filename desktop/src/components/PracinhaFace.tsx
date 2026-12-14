@@ -129,7 +129,7 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
 
       ctx.clearRect(0, 0, width, height);
       if (wallpaper) {
-        ctx.fillStyle = "rgba(3,9,6,0.96)";
+        ctx.fillStyle = "rgba(3,9,6,0.35)";
         ctx.fillRect(0, 0, width, height);
       }
 
@@ -238,14 +238,28 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         ctx.globalAlpha = 1;
       }
 
-      // ---------- faint aura (no full-screen darkening) ----------
-      const auraR = U * 0.34 * scale * (1 + Math.sin(t * 1.4) * 0.025);
-      const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
-      aura.addColorStop(0, `rgba(${halo},${(0.05 + amp * 0.08).toFixed(3)})`);
-      aura.addColorStop(0.6, `rgba(${halo},0.015)`);
-      aura.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = aura;
-      ctx.fillRect(cx - auraR, cy - auraR, auraR * 2, auraR * 2);
+      // ---------- aura: mood-colored gradient radiating from her ----------
+      if (wallpaper) {
+        // Big gradient that spills from Pracinha to the screen edges —
+        // color follows patience (green calm -> red fury).
+        const auraR = Math.hypot(width, height) * 0.55;
+        const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
+        const centerA = Math.min(0.5, 0.22 + amp * 0.2 + anger * 0.12);
+        aura.addColorStop(0, `rgba(${halo},${centerA.toFixed(3)})`);
+        aura.addColorStop(0.3, `rgba(${halo},0.10)`);
+        aura.addColorStop(0.65, `rgba(${halo},0.03)`);
+        aura.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        const auraR = U * 0.34 * scale;
+        const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
+        aura.addColorStop(0, `rgba(${halo},${(0.05 + amp * 0.08).toFixed(3)})`);
+        aura.addColorStop(0.6, `rgba(${halo},0.015)`);
+        aura.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = aura;
+        ctx.fillRect(cx - auraR, cy - auraR, auraR * 2, auraR * 2);
+      }
 
       // ---------- heartbeat rings ----------
       if (speaking || listening || anger > 0.35) {

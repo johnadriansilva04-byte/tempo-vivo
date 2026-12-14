@@ -59,7 +59,10 @@ export const WallpaperApp: React.FC = () => {
       style={{
         position: "fixed",
         inset: 0,
-        background: "#04070d",
+        // Semi-transparent so desktop icons stay visible "behind" her —
+        // a normal window can never go below the icon layer, but icons
+        // show through translucent pixels just fine.
+        background: "rgba(3,9,6,0.35)",
         pointerEvents: "none",
         overflow: "hidden",
       }}
