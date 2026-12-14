@@ -84,21 +84,19 @@ export const App: React.FC = () => {
     }
   }, [isChatOpen, isOnboardingOpen]);
 
-  // Visibility: she only appears when actually called. Active mascot
-  // states (listening/thinking/speaking/working/greeting) show the
-  // widget; after ~10s of idle it hides itself again.
+  // Visibility: the wallpaper face IS her on the desktop — she reacts
+  // there (eyes, mouth, mood color) without the corner widget ever
+  // appearing. The widget only shows when the user explicitly summons
+  // it (Ctrl+P), opens chat, finishes onboarding, or a T2 confirmation
+  // needs an answer. It auto-hides ~10s after going idle.
   const ACTIVE_STATES = new Set([
     "listening", "thinking", "speaking", "working", "happy", "error",
   ]);
   useEffect(() => {
     if (isOnboardingOpen || isChatOpen) {
       invoke("show_widget").catch(() => {});
-      return;
     }
-    if (ACTIVE_STATES.has(mascotState)) {
-      invoke("show_widget").catch(() => {});
-    }
-  }, [mascotState, isOnboardingOpen, isChatOpen]);
+  }, [isOnboardingOpen, isChatOpen]);
 
   // Main reports every show/hide so the auto-hide timer can arm even
   // when the widget was summoned manually (Ctrl+P) while she is idle.
