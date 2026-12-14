@@ -184,6 +184,10 @@ def _build_rules():
     def folder_cmd(m: "re.Match") -> Optional[DirectCommand]:
         tail = m.group(1).strip(" ,.!?")
         skel_tail = _skeleton(tail)
+        # "mostra a área de trabalho" means show the desktop, not open the
+        # Desktop folder in Explorer. Let the desktop hotkey rule handle it.
+        if "area de trabalho" in skel_tail and _skeleton(m.group(0)).lstrip().startswith("mostra"):
+            return None
         for pat, folder in folder_map.items():
             if re.fullmatch(pat, skel_tail) or re.search(rf"\b{pat}\b", skel_tail):
                 return DirectCommand(
@@ -413,7 +417,12 @@ def _build_rules():
         "tradutor": "https://translate.google.com",
         "stackoverflow": "https://stackoverflow.com",
         "stack overflow": "https://stackoverflow.com",
+        "stackover": "https://stackoverflow.com",
+        "stack over": "https://stackoverflow.com",
+        "overflow": "https://stackoverflow.com",
+        "orkfro": "https://stackoverflow.com",
         "mdn": "https://developer.mozilla.org/pt-BR/",
+        "em de ene": "https://developer.mozilla.org/pt-BR/",
         "devdocs": "https://devdocs.io",
         "npm": "https://www.npmjs.com",
         "pypi": "https://pypi.org",
@@ -425,9 +434,14 @@ def _build_rules():
         "neon": "https://neon.tech",
         "firebase": "https://console.firebase.google.com",
         "n8n": "https://app.n8n.cloud",
+        "n8": "https://app.n8n.cloud",
+        "n oito n": "https://app.n8n.cloud",
         "make": "https://www.make.com",
+        "meik": "https://www.make.com",
         "zapier": "https://zapier.com",
+        "zapi": "https://zapier.com",
         "github actions": "https://github.com/features/actions",
+        "git actions": "https://github.com/features/actions",
         "notion": "https://www.notion.so",
         "trello": "https://trello.com",
         "jira": "https://www.atlassian.com/software/jira",
@@ -441,10 +455,14 @@ def _build_rules():
         "supa base": "https://supabase.com/dashboard",
         "vercel": "https://vercel.com",
         "versel": "https://vercel.com",
+        "verssel": "https://vercel.com",
+        "verseu": "https://vercel.com",
         "cloudflare": "https://dash.cloudflare.com",
+        "cloud flare": "https://dash.cloudflare.com",
         "cloud": "https://dash.cloudflare.com",
         "oracle": "https://cloud.oracle.com",
         "oracle cloud": "https://cloud.oracle.com",
+        "oraculo": "https://cloud.oracle.com",
     }
     site_alts = "|".join(sorted(SITE_URLS, key=len, reverse=True))
     site_re = re.compile(
@@ -480,6 +498,25 @@ def _build_rules():
         return DirectCommand("lock_pc", {}, "Bloqueando.")
 
     rules.append((lock_re, lock_cmd))
+
+    # --- Desktop / task manager ---
+    desktop_re = re.compile(
+        r"\b(?:minimiza|minimizar|esconde|esconder)\s+(?:tudo|todas\s+as\s+janelas|as\s+janelas)\b"
+        r"|\b(?:mostra|mostrar)\s+(?:a\s+)?area\s+de\s+trabalho\b"
+    )
+
+    rules.append((desktop_re, lambda _m: DirectCommand(
+        "press_hotkey", {"hotkey": "win+d"}, "Área de trabalho."
+    )))
+
+    taskmgr_re = re.compile(
+        r"\b(?:abre|abrir|inicia|iniciar|mostra|mostrar)\s+"
+        r"(?:o\s+|a\s+)?(?:gerenciador\s+de\s+tarefas|task\s+manager)\b"
+    )
+
+    rules.append((taskmgr_re, lambda _m: DirectCommand(
+        "open_app", {"app_name_or_path": "taskmgr"}, "Gerenciador de tarefas aberto."
+    )))
 
     # --- Timer: "timer de 5 minutos", "cronômetro de 10 min" ---
     _NUM_WORDS_PT = {

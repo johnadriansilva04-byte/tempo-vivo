@@ -47,3 +47,19 @@ def test_automation_mode_opens_picked_sites(monkeypatch):
     assert reply is not None
     assert opened == ["https://app.n8n.cloud", "https://zapier.com"]
     assert not work_mode.is_pending()
+
+
+def test_rushed_speech_survives_misheard_names(monkeypatch):
+    opened = []
+    monkeypatch.setattr(work_mode, "_open_staggered", lambda urls: opened.extend(urls))
+    reply = work_mode.handle(
+        "modo programação GitHub orkfro MDN entendeu? Versel daí ele sabe"
+    )
+    assert reply is not None
+    assert opened == [
+        "https://github.com",
+        "https://stackoverflow.com",
+        "https://developer.mozilla.org/pt-BR/",
+        "https://vercel.com",
+    ]
+    assert not work_mode.is_pending()

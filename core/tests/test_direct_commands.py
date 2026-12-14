@@ -41,6 +41,12 @@ from direct_commands import match_direct_command
         ("abre o zapier", "open_url_default_browser", {"url": "https://zapier.com"}),
         ("abre o github actions", "open_url_default_browser", {"url": "https://github.com/features/actions"}),
         ("abre o stack overflow", "open_url_default_browser", {"url": "https://stackoverflow.com"}),
+        ("abre o versel", "open_url_default_browser", {"url": "https://vercel.com"}),
+        ("abre o stackover", "open_url_default_browser", {"url": "https://stackoverflow.com"}),
+        ("abre o zapi", "open_url_default_browser", {"url": "https://zapier.com"}),
+        ("abre o gerenciador de tarefas", "open_app", {"app_name_or_path": "taskmgr"}),
+        ("minimiza tudo", "press_hotkey", {"hotkey": "win+d"}),
+        ("mostra a área de trabalho", "press_hotkey", {"hotkey": "win+d"}),
     ],
 )
 def test_direct_commands(text, tool, args):

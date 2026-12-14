@@ -115,6 +115,8 @@ Estes não passam pelo LLM — respondem na hora, por voz ou por texto:
 | "abre o n8n" / "Zapier" / "Make" / "GitHub Actions" | automação |
 | "quais apps estão abertos" / "o que tá aberto" | lista janelas |
 | "qual janela tá aberta" / "em que app eu tô" | janela ativa |
+| "minimiza tudo" / "mostra a área de trabalho" | atalho Win+D |
+| "abre o gerenciador de tarefas" | Task Manager |
 | "volume em 50" / "volume no máximo" | volume |
 | "aumenta o volume" / "diminui o volume em 15" | volume relativo |
 | "qual o volume" | lê o volume |
@@ -140,6 +142,19 @@ modo programação, github e mdn   → abre só os escolhidos
 
 Ela pergunta quais ferramentas abrir; responda com os nomes, `todos` ou
 `cancela`. O catálogo fica em `core/work_mode.py`.
+
+### Fala corrida e nome falado errado
+
+Ela tolera frase sem vírgula e nome mastigado pelo Whisper:
+
+```
+Pracinha, modo programação GitHub orkfro MDN entendeu? Versel daí
+→ abre GitHub, Stack Overflow, MDN e Vercel
+```
+
+`versel` vira Vercel, `stackover`/`orkfro` viram Stack Overflow, `zapi` vira
+Zapier, `n oito n` vira n8n. Se o nome não parecer nenhum site do catálogo,
+ela ignora e abre só o que reconheceu.
 
 ## Voz mais rápida (latência)
 

@@ -18,6 +18,7 @@ question ("me tira uma dúvida sobre modo de trabalho") it is NOT a
 trigger — the turn falls through to the normal pipeline.
 """
 
+import difflib
 import re
 import threading
 import time
@@ -112,9 +113,9 @@ PROGRAMACAO_ALIASES.update({
 
 AUTOMACAO_ALIASES = _build_aliases(AUTOMACAO)
 AUTOMACAO_ALIASES.update({
-    "n8n": 0, "n8": 0, "n oito n": 0,
-    "make": 1, "makecom": 1,
-    "zapier": 2,
+    "n8n": 0, "n8": 0, "n oito n": 0, "ene oito ene": 0,
+    "make": 1, "makecom": 1, "meik": 1,
+    "zapier": 2, "zapi": 2, "zap": 2,
     "actions": 3, "github actions": 3, "git actions": 3,
     "openhands": 4, "open hands": 4,
 })
@@ -193,8 +194,24 @@ def _open_staggered(urls: List[str], interval: float = 1.8) -> None:
     threading.Thread(target=_run, daemon=True).start()
 
 
+_FUZZY_STOPWORDS = {
+    "modo", "modos", "moto", "motos", "modelo", "modelos", "programacao",
+    "programação", "automacao", "automação", "trabalho", "lazer", "trampo",
+    "folga", "dev", "codigo", "código", "fluxo", "fluxos", "abre", "abrir",
+    "inicia", "iniciar", "ativa", "ativar", "entra", "entrar", "acessa",
+    "acessar", "para", "pra", "por", "favor", "com", "sem", "mais", "menos",
+    "todos", "todas", "quero", "queria", "agora", "hoje", "tambem", "também",
+    "pracinha", "entendeu", "mesmo", "coisa", "aqui", "essa", "esse", "isso",
+}
+
+
 def _match_sites(text: str, mode: str) -> List[Tuple[str, str]]:
-    """Find catalog sites mentioned in the utterance, in catalog order."""
+    """Find catalog sites mentioned in the utterance, in catalog order.
+
+    Exact aliases win. If the user is speaking fast (or Whisper mangles a
+    name), a conservative fuzzy pass catches words like "orkfro" -> overflow
+    or "versel" -> vercel without turning normal conversation into a launch.
+    """
     skel = " " + _skeleton(text) + " "
     sites = _sites_for(mode)
     aliases = _aliases_for(mode)
@@ -208,6 +225,25 @@ def _match_sites(text: str, mode: str) -> List[Tuple[str, str]]:
         if re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", skel):
             seen.add(idx)
             found.append(sites[idx])
+
+    # Conservative fuzzy pass for rushed/misheard names. Only long tokens,
+    # only long aliases, same initial, and a high-ish similarity floor.
+    fuzzy_aliases = [a for a in aliases if len(a) >= 5 and a not in _FUZZY_STOPWORDS]
+    for word in skel.split():
+        if len(word) < 5 or word in _FUZZY_STOPWORDS:
+            continue
+        match = difflib.get_close_matches(word, fuzzy_aliases, n=1, cutoff=0.55)
+        if not match:
+            continue
+        alias = match[0]
+        idx = aliases[alias]
+        if idx in seen:
+            continue
+        if word[0] != alias[0] and not word.startswith(alias[:2]):
+            continue
+        seen.add(idx)
+        found.append(sites[idx])
+
     found.sort(key=lambda item: sites.index(item))
     return found
 

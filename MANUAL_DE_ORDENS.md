@@ -159,6 +159,9 @@ quais apps estão abertos     → lista as janelas
 o que tá aberto              → idem
 qual janela tá aberta        → janela ativa
 em que app eu tô             → idem
+minimiza tudo                → mostra a área de trabalho (Win+D)
+mostra a área de trabalho    → idem
+abre o gerenciador de tarefas
 ```
 
 ## 2b. Modos de kit — TRABALHO, LAZER, PROGRAMAÇÃO e AUTOMAÇÃO
@@ -196,6 +199,26 @@ GitHub, OpenHands, Supabase, Vercel, Cloudflare, Oracle Cloud.
 Os sites abrem em abas, um a cada ~2 segundos, pra não travar o foco.
 Pra adicionar um site novo, edita a lista correspondente em
 `core/work_mode.py` — o nome tem que ser falável (sem acento).
+
+### Fala corrida e nome falado errado
+
+Não precisa falar com vírgula nem certinho. Ela tenta casar o nome mesmo
+quando o Whisper mastiga:
+
+```
+Pracinha, modo programação GitHub orkfro MDN entendeu? Versel daí
+→ abre GitHub, Stack Overflow, MDN e Vercel
+```
+
+Exemplos de tradução automática:
+- `versel`, `verssel`, `verseu` → Vercel
+- `stackover`, `overflow`, `orkfro` → Stack Overflow
+- `zapi`, `zap` → Zapier
+- `n8`, `n oito n` → n8n
+- `git actions` → GitHub Actions
+
+Se ela não reconhecer um nome, ignora e abre só o que entendeu. Se não
+reconhecer nada, pergunta quais ferramentas do catálogo você quer.
 
 ### Tela e sistema
 ```
