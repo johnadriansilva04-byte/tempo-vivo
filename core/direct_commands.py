@@ -412,6 +412,26 @@ def _build_rules():
         "drive": "https://drive.google.com",
         "tradutor": "https://translate.google.com",
         "stackoverflow": "https://stackoverflow.com",
+        "stack overflow": "https://stackoverflow.com",
+        "mdn": "https://developer.mozilla.org/pt-BR/",
+        "devdocs": "https://devdocs.io",
+        "npm": "https://www.npmjs.com",
+        "pypi": "https://pypi.org",
+        "docker hub": "https://hub.docker.com",
+        "postman": "https://www.postman.com",
+        "insomnia": "https://insomnia.rest",
+        "railway": "https://railway.app",
+        "render": "https://render.com",
+        "neon": "https://neon.tech",
+        "firebase": "https://console.firebase.google.com",
+        "n8n": "https://app.n8n.cloud",
+        "make": "https://www.make.com",
+        "zapier": "https://zapier.com",
+        "github actions": "https://github.com/features/actions",
+        "notion": "https://www.notion.so",
+        "trello": "https://trello.com",
+        "jira": "https://www.atlassian.com/software/jira",
+        "linear": "https://linear.app",
         # work-mode catalog — same sites, also work as plain commands
         "github": "https://github.com",
         "git hub": "https://github.com",
@@ -541,6 +561,92 @@ def _build_rules():
         )
 
     rules.append((remind_re, remind_cmd))
+
+    # --- Running apps: "quais apps estão abertos", "o que tá aberto" ---
+    running_re = re.compile(
+        r"\b(?:quais|que)\s+(?:apps?|programas?|janelas?)\s+"
+        r"(?:estao|estão|tao|tão|tem)\s+(?:abertos?|abertas?|rodando)\b"
+        r"|\bo\s+que\s+(?:ta|tá|esta|está)\s+(?:aberto|rodando)\b"
+    )
+
+    def running_cmd(_m) -> Optional[DirectCommand]:
+        def render(result: Dict[str, Any]) -> str:
+            data = result.get("data") or {}
+            apps = data.get("apps") or []
+            names = []
+            for app in apps:
+                name = app.get("name") or app.get("window_title") or ""
+                if name and name not in names:
+                    names.append(name)
+            if not names:
+                return "Nenhuma janela visível agora."
+            shown = ", ".join(names[:8])
+            total = data.get("total_apps", len(apps))
+            return f"{total} janelas abertas: {shown}."
+
+        return DirectCommand(
+            tool="list_running_apps",
+            args={"visible_windows_only": True, "max_results": 30},
+            reply="Olhando as janelas.",
+            reply_fn=render,
+        )
+
+    rules.append((running_re, running_cmd))
+
+    # --- Active window: "qual janela tá aberta", "em que app eu tô" ---
+    active_re = re.compile(
+        r"\b(?:qual|que)\s+(?:janela|app|programa)\s+"
+        r"(?:ta|tá|esta|está)\s+(?:aberto|aberta|ativo|ativa|em\s+foco)\b"
+        r"|\bem\s+que\s+(?:app|janela|programa)\s+eu\s+(?:to|tô|estou)\b"
+    )
+
+    def active_cmd(_m) -> Optional[DirectCommand]:
+        def render(result: Dict[str, Any]) -> str:
+            data = result.get("data") or {}
+            title = data.get("title") or "sem título"
+            proc = data.get("process_name") or "processo desconhecido"
+            return f"Você está em {proc}: {title}."
+
+        return DirectCommand(
+            tool="get_active_window",
+            args={},
+            reply="Olhando a janela ativa.",
+            reply_fn=render,
+        )
+
+    rules.append((active_re, active_cmd))
+
+    # --- Dev/automation apps: explicit aliases beat fuzzy Start Menu lookup ---
+    dev_apps = {
+        r"vscode|vs\s*code|visual\s+studio\s+code": ("code", "VS Code"),
+        r"cursor": ("cursor", "Cursor"),
+        r"windsurf": ("windsurf", "Windsurf"),
+        r"terminal(?:\s+do\s+windows)?|windows\s+terminal": ("wt", "terminal"),
+        r"powershell": ("powershell", "PowerShell"),
+        r"cmd|prompt\s+de\s+comando|command\s+prompt": ("cmd", "Prompt de Comando"),
+        r"docker(?:\s+desktop)?": ("docker desktop", "Docker"),
+        r"postman": ("postman", "Postman"),
+        r"insomnia": ("insomnia", "Insomnia"),
+        r"dbeaver": ("dbeaver", "DBeaver"),
+        r"obsidian": ("obsidian", "Obsidian"),
+    }
+    dev_app_re = re.compile(
+        r"^\s*(?:abre|abrir|inicia|iniciar|executa|executar|roda|rodar|open|launch)\s+"
+        r"(?:o\s+|a\s+|um\s+|uma\s+)?(" + "|".join(dev_apps) + r")\s*$"
+    )
+
+    def dev_app_cmd(m: "re.Match") -> Optional[DirectCommand]:
+        key = _skeleton(m.group(1))
+        for pat, (target, display) in dev_apps.items():
+            if re.fullmatch(pat, key):
+                return DirectCommand(
+                    tool="open_app",
+                    args={"app_name_or_path": target},
+                    reply=f"Abrindo {display}.",
+                )
+        return None
+
+    rules.append((dev_app_re, dev_app_cmd))
 
     # --- Universal app opener (LAST): "abre o X", "inicia o X", "executa X" ---
     # Resolves any Start Menu shortcut — CapCut, Cursor, Docker, etc.

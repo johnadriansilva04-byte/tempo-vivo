@@ -26,6 +26,9 @@ if CURRENT_DIR not in sys.path:
 
 from protocol import make_message
 from direct_commands import match_direct_command
+import capabilities
+import jokes
+import work_mode
 from orchestrator import AgentOrchestrator
 from presence import presence_monitor
 from proactive.engine import proactive_engine
@@ -240,7 +243,29 @@ async def handle_client_message(ws: WebSocket, data: Dict[str, Any]):
 
         async def run_turn():
             try:
-                # Fast path: deterministic commands skip the LLM (instant reply).
+                # Fast path 1: jokes, work modes and help never touch the LLM.
+                fast_reply = (
+                    jokes.handle(user_text)
+                    or work_mode.handle(user_text)
+                    or capabilities.handle(user_text)
+                )
+                if fast_reply is not None:
+                    logger.info("fast_reply", text=fast_reply[:60])
+                    await broadcast(make_message("assistant_delta", {"text": fast_reply}))
+                    if sentence_splitter and vs and vs.tts_player:
+                        for sent in sentence_splitter.feed(fast_reply):
+                            vs.tts_player.feed_sentence(sent)
+                        for sent in sentence_splitter.flush():
+                            vs.tts_player.feed_sentence(sent)
+                        vs.tts_player.finish()
+                        while vs.tts_player.is_speaking:
+                            await asyncio.sleep(0.03)
+                    await broadcast(make_message("amplitude", {"value": 0.0}))
+                    await broadcast(make_message("assistant_done", {}))
+                    await broadcast(make_message("state", {"value": "idle"}))
+                    return
+
+                # Fast path 2: deterministic commands skip the LLM (instant reply).
                 direct = match_direct_command(user_text)
                 if direct is not None:
                     logger.info("direct_command_matched", tool=direct.tool, source="text")

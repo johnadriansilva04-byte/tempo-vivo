@@ -46,6 +46,23 @@ LAZER: List[Tuple[str, str]] = [
     ("Twitch", "https://www.twitch.tv"),
 ]
 
+PROGRAMACAO: List[Tuple[str, str]] = [
+    ("GitHub", "https://github.com"),
+    ("Stack Overflow", "https://stackoverflow.com"),
+    ("MDN", "https://developer.mozilla.org/pt-BR/"),
+    ("OpenHands", "https://app.openhands.dev"),
+    ("Vercel", "https://vercel.com"),
+    ("Cloudflare", "https://dash.cloudflare.com"),
+]
+
+AUTOMACAO: List[Tuple[str, str]] = [
+    ("n8n", "https://app.n8n.cloud"),
+    ("Make", "https://www.make.com"),
+    ("Zapier", "https://zapier.com"),
+    ("GitHub Actions", "https://github.com/features/actions"),
+    ("OpenHands", "https://app.openhands.dev"),
+]
+
 def _build_aliases(sites: List[Tuple[str, str]]) -> Dict[str, int]:
     """Map every spoken alias to a site index for one catalog."""
     table: Dict[str, int] = {}
@@ -83,14 +100,45 @@ LAZER_ALIASES.update({
     "twitch": 3,
 })
 
+PROGRAMACAO_ALIASES = _build_aliases(PROGRAMACAO)
+PROGRAMACAO_ALIASES.update({
+    "git": 0, "git hub": 0,
+    "stack": 1, "stack overflow": 1, "stackover": 1,
+    "mdn": 2, "documentacao": 2, "documentação": 2, "docs": 2,
+    "openhands": 3, "open hands": 3,
+    "versel": 4, "vercel": 4,
+    "cloud": 5, "cloudflare": 5,
+})
+
+AUTOMACAO_ALIASES = _build_aliases(AUTOMACAO)
+AUTOMACAO_ALIASES.update({
+    "n8n": 0, "n8": 0, "n oito n": 0,
+    "make": 1, "makecom": 1,
+    "zapier": 2,
+    "actions": 3, "github actions": 3, "git actions": 3,
+    "openhands": 4, "open hands": 4,
+})
+
 # Whisper mishears "modo" constantly (moto, modelo, modos...).
+_MODE_WORDS = {
+    "trabalho": "trabalho", "trampo": "trabalho",
+    "lazer": "lazer", "folga": "lazer",
+    "programacao": "programacao", "programação": "programacao",
+    "dev": "programacao", "codigo": "programacao", "código": "programacao",
+    "automacao": "automacao", "automação": "automacao",
+    "fluxo": "automacao", "fluxos": "automacao",
+}
 _MODE_RE = re.compile(
-    r"\b(?:modos?|motos?|modelos?|modelhos?|modes?)[\s,]+(?:de\s+|do\s+)?(trabalho|lazer|trampo|folga)\b"
+    r"\b(?:modos?|motos?|modelos?|modelhos?|modes?)[\s,]+(?:de\s+|do\s+)?"
+    r"(trabalho|lazer|trampo|folga|programacao|programação|dev|codigo|código|"
+    r"automacao|automação|fluxos?)\b"
 )
 # "nome de trabalho" only counts at the very start — mid-sentence
 # "qual o nome de trabalho" is a question, not a trigger.
 _MODE_MISHEAR_RE = re.compile(
-    r"^\s*(?:nome|moto|modelo|modos?)\s+de\s+(trabalho|lazer|trampo|folga)\b"
+    r"^\s*(?:nome|moto|modelo|modos?)\s+de\s+"
+    r"(trabalho|lazer|trampo|folga|programacao|programação|dev|codigo|código|"
+    r"automacao|automação|fluxos?)\b"
 )
 _INTENT_RE = re.compile(
     r"\b(?:ativa\w*|inicia\w*|iniciar|entrar?|entrar\s+em|abr\w+|bot\w+|coloc\w+|ponh\w+|lig\w+|modo)\b"
@@ -109,12 +157,26 @@ _pending_mode: Optional[str] = None       # "trabalho" | "lazer"
 _pending_since: float = 0.0
 
 
+_CATALOGS = {
+    "trabalho": TRABALHO,
+    "lazer": LAZER,
+    "programacao": PROGRAMACAO,
+    "automacao": AUTOMACAO,
+}
+_ALIASES = {
+    "trabalho": TRABALHO_ALIASES,
+    "lazer": LAZER_ALIASES,
+    "programacao": PROGRAMACAO_ALIASES,
+    "automacao": AUTOMACAO_ALIASES,
+}
+
+
 def _sites_for(mode: str) -> List[Tuple[str, str]]:
-    return TRABALHO if mode == "trabalho" else LAZER
+    return _CATALOGS.get(mode, TRABALHO)
 
 
 def _aliases_for(mode: str) -> Dict[str, int]:
-    return TRABALHO_ALIASES if mode == "trabalho" else LAZER_ALIASES
+    return _ALIASES.get(mode, TRABALHO_ALIASES)
 
 
 def _open_staggered(urls: List[str], interval: float = 1.8) -> None:
@@ -180,7 +242,7 @@ def handle(text: str) -> Optional[str]:
     m = _MODE_RE.search(skel) or _MODE_MISHEAR_RE.search(skel)
     if m:
         raw_mode = m.group(1)
-        mode = "trabalho" if raw_mode in ("trabalho", "trampo") else "lazer"
+        mode = _MODE_WORDS.get(raw_mode, "trabalho")
 
         # question guard: any doubt/question wording wins over the mode
         # trigger — "pra iniciar modo de trabalho, mas antes me tire uma
@@ -263,4 +325,9 @@ def handle(text: str) -> Optional[str]:
 
 
 def _mode_name(mode: str) -> str:
-    return "trabalho" if mode == "trabalho" else "lazer"
+    return {
+        "trabalho": "trabalho",
+        "lazer": "lazer",
+        "programacao": "programação",
+        "automacao": "automação",
+    }.get(mode, "trabalho")

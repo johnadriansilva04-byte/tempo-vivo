@@ -19,6 +19,7 @@ import structlog
 
 from orchestrator import AgentOrchestrator
 from direct_commands import match_direct_command
+import capabilities
 import work_mode
 import jokes
 from voice.audio import AudioInputManager
@@ -420,7 +421,21 @@ class VoiceSession:
                 await emit_to_ws({"type": "assistant_done", "payload": {}})
                 return
 
-            # 0b. Fast path: direct commands skip the LLM entirely
+            # 0c. Help/capabilities — fixed answer, no LLM tokens.
+            help_reply = capabilities.handle(command_text)
+            if help_reply is not None:
+                logger.info("capabilities_reply")
+                await emit_to_ws({"type": "assistant_delta", "payload": {"text": help_reply}})
+                for sentence in self._sentence_splitter.feed(help_reply):
+                    self.tts_player.feed_sentence(sentence)
+                for sentence in self._sentence_splitter.flush():
+                    self.tts_player.feed_sentence(sentence)
+                self.tts_player.finish()
+                self.wake_manager.mark_interaction()
+                await emit_to_ws({"type": "assistant_done", "payload": {}})
+                return
+
+            # 0d. Fast path: direct commands skip the LLM entirely
             direct = match_direct_command(command_text)
             if direct is not None:
                 logger.info("direct_command_matched", tool=direct.tool, text=command_text)

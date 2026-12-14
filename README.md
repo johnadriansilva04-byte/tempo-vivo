@@ -110,6 +110,11 @@ Estes não passam pelo LLM — respondem na hora, por voz ou por texto:
 | "abre o bloco de notas" / "calculadora" | apps |
 | "abre a pasta de downloads" / "vai para documentos" | pastas |
 | "abre o CapCut" (qualquer app do Menu Iniciar) | abre o app |
+| "abre o VS Code" / "Cursor" / "terminal" / "PowerShell" / "CMD" / "Docker" | apps de dev |
+| "abre o GitHub" / "Stack Overflow" / "MDN" / "DevDocs" | sites de dev |
+| "abre o n8n" / "Zapier" / "Make" / "GitHub Actions" | automação |
+| "quais apps estão abertos" / "o que tá aberto" | lista janelas |
+| "qual janela tá aberta" / "em que app eu tô" | janela ativa |
 | "volume em 50" / "volume no máximo" | volume |
 | "aumenta o volume" / "diminui o volume em 15" | volume relativo |
 | "qual o volume" | lê o volume |
@@ -117,8 +122,24 @@ Estes não passam pelo LLM — respondem na hora, por voz ou por texto:
 | "pausa a música" / "próxima música" / "volta a música" | mídia |
 | "tira um print" / "print da tela" / "screenshot" | salva PNG em `Imagens\Screenshots` |
 | "status do sistema" / "como tá o PC" | CPU/RAM/uptime |
+| "conta uma piada" | piada da FEB, sem repetir |
+| "o que você sabe fazer" / "quais comandos" | lista de capacidades |
+| "comandos de programação" / "comandos de automação" | kit de dev/fluxos |
 
 Qualquer coisa fora dessa lista vai para o cérebro (LLM) com as ferramentas de desktop.
+
+### Modos de kit
+
+Além de `modo trabalho` e `modo lazer`, agora existem:
+
+```
+modo programação    → GitHub, Stack Overflow, MDN, OpenHands, Vercel, Cloudflare
+modo automação      → n8n, Make, Zapier, GitHub Actions, OpenHands
+modo programação, github e mdn   → abre só os escolhidos
+```
+
+Ela pergunta quais ferramentas abrir; responda com os nomes, `todos` ou
+`cancela`. O catálogo fica em `core/work_mode.py`.
 
 ## Voz mais rápida (latência)
 

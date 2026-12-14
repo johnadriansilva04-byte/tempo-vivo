@@ -71,7 +71,8 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
     // Big, sharp glyphs — the user wants readable matrix streams.
     const rainFont = Math.max(18, U * 0.022);
     const rainCols = wallpaper ? Math.min(44, Math.max(14, Math.floor(width / (rainFont * 1.7)))) : 0;
-    const rainGlyphs = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789";
+    // ASCII-only: Windows monospace fonts render katakana as tofu boxes.
+    const rainGlyphs = "01ABCDEF#$%&@*+=<>/\\|0123456789";
     const rainDrops = Array.from({ length: rainCols }, () => Math.random() * (height / rainFont));
     let lastRainStep = -1;
 
@@ -204,8 +205,9 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
           const rows = height / rainFont;
           ctx.font = `${rainFont}px monospace`;
           ctx.textAlign = "center";
+          const drift = Math.sin(t * 0.18) * rainFont * 0.35;
           for (let c = 0; c < rainCols; c++) {
-            const x = (c + 0.5) * (width / rainCols);
+            const x = (c + 0.5) * (width / rainCols) + drift;
             const head = rainDrops[c];
             for (let k = 0; k < 9; k++) {
               const row = head - k;
@@ -225,14 +227,43 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         }
       }
 
+      // ---------- scanline sweep ----------
+      if (wallpaper) {
+        const scanY = (t * 52) % height;
+        ctx.globalAlpha = 0.055 * opacity;
+        ctx.fillStyle = `rgb(${halo})`;
+        ctx.fillRect(0, scanY, width, Math.max(1.5, U * 0.0018));
+        ctx.globalAlpha = 0.022 * opacity;
+        ctx.fillRect(0, scanY - U * 0.035, width, U * 0.035);
+        ctx.globalAlpha = 1;
+      }
+
       // ---------- faint aura (no full-screen darkening) ----------
-      const auraR = U * 0.34 * scale;
+      const auraR = U * 0.34 * scale * (1 + Math.sin(t * 1.4) * 0.025);
       const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
       aura.addColorStop(0, `rgba(${halo},${(0.05 + amp * 0.08).toFixed(3)})`);
       aura.addColorStop(0.6, `rgba(${halo},0.015)`);
       aura.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = aura;
       ctx.fillRect(cx - auraR, cy - auraR, auraR * 2, auraR * 2);
+
+      // ---------- heartbeat rings ----------
+      if (speaking || listening || anger > 0.35) {
+        const ringStrength = (speaking ? 0.1 : 0.05) + anger * 0.1;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = `rgb(${halo})`;
+        ctx.lineWidth = Math.max(1, U * 0.0016);
+        for (let i = 0; i < 2; i++) {
+          const phase = (t * (0.42 + anger * 0.25) + i * 0.5) % 1;
+          const r = U * 0.24 * (0.72 + phase * 0.85);
+          ctx.globalAlpha = (1 - phase) * ringStrength * opacity;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       if (wallpaper) {
         const shadeR = U * 0.27 * scale;
@@ -393,7 +424,7 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
       const mouthY = cy + U * 0.12 * scale + gaze.y * 0.5;
       const BARS = 24;
       const barGap = (mouthHalfW * 2) / BARS;
-      const speechEnergy = speaking ? Math.min(1.6, 0.35 + amp * 2.2) : listening ? 0.5 : 0.32;
+      const speechEnergy = speaking ? Math.min(1.6, 0.35 + amp * 2.2) : listening ? 0.55 : 0.4;
       for (let i = 0; i < BARS; i++) {
         const u = (i / (BARS - 1)) * 2 - 1;
         const env = Math.pow(Math.max(0, 1 - u * u), 0.5); // softer at the edges
@@ -410,7 +441,7 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
         roundedBar(
           cx - mouthHalfW + (i + 0.5) * barGap,
           mouthY,
-          barGap * 0.55,
+          barGap * 0.62,
           h,
           speaking && wave > 0.75 ? hot : core,
           Math.min(1, 0.45 + wave * 0.4) * opacity,

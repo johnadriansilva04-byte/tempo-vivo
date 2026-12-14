@@ -78,6 +78,11 @@ abre o TikTok LIVE Studio
 abre o Gestor de Pedidos
 abre o Git Bash
 abre o Prompt de Comando
+abre o terminal
+abre o PowerShell
+abre o CMD
+abre o Docker
+abre o Postman / Insomnia / DBeaver / Obsidian
 abre as Configurações
 abre o Gerenciador de Tarefas
 ```
@@ -142,7 +147,21 @@ abre os Maps / Gmail / Drive / Tradutor
 abre o site do Telegram / WhatsApp Web / HBO / Prime Video
 ```
 
-## 2b. Modos de vida — TRABALHO e LAZER
+### Programação e automação
+```
+abre o GitHub / Stack Overflow / MDN / DevDocs
+abre o npm / PyPI / Docker Hub
+abre o Postman / Insomnia
+abre o Railway / Render / Neon / Firebase
+abre o n8n / Make / Zapier / GitHub Actions
+abre o Notion / Trello / Jira / Linear
+quais apps estão abertos     → lista as janelas
+o que tá aberto              → idem
+qual janela tá aberta        → janela ativa
+em que app eu tô             → idem
+```
+
+## 2b. Modos de kit — TRABALHO, LAZER, PROGRAMAÇÃO e AUTOMAÇÃO
 
 Duas palavras juntas ligam o modo. Ela pergunta o que você quer abrir;
 você responde só com os nomes (sem precisar falar "Pracinha" de novo).
@@ -158,6 +177,11 @@ Pracinha, modo trabalho            → ela pergunta as ferramentas
 Pracinha, modo trabalho, github e supabase   → já abre direto, sem perguntar
 Pracinha, ativar modo lazer        → catálogo de lazer
 Pracinha, modo lazer, netflix e spotify
+
+Pracinha, modo programação         → GitHub, Stack Overflow, MDN, OpenHands, Vercel, Cloudflare
+Pracinha, modo programação, github e mdn
+Pracinha, modo automação           → n8n, Make, Zapier, GitHub Actions, OpenHands
+Pracinha, modo automação, n8n e zapier
 ```
 
 **Catálogo TRABALHO** (mapeado em `core/work_mode.py`):
@@ -165,8 +189,12 @@ GitHub, OpenHands, Supabase, Vercel, Cloudflare, Oracle Cloud.
 
 **Catálogo LAZER**: Netflix, Spotify, YouTube, Twitch.
 
+**Catálogo PROGRAMAÇÃO**: GitHub, Stack Overflow, MDN, OpenHands, Vercel, Cloudflare.
+
+**Catálogo AUTOMAÇÃO**: n8n, Make, Zapier, GitHub Actions, OpenHands.
+
 Os sites abrem em abas, um a cada ~2 segundos, pra não travar o foco.
-Pra adicionar um site novo, edita a lista `TRABALHO`/`LAZER` em
+Pra adicionar um site novo, edita a lista correspondente em
 `core/work_mode.py` — o nome tem que ser falável (sem acento).
 
 ### Tela e sistema
@@ -193,8 +221,20 @@ print da tela
 screenshot
 ```
 
+### Ajuda e piadas (sem IA)
+```
+o que você sabe fazer
+quais comandos
+lista de comandos
+comandos de programação
+comandos de automação
+comandos de voz
+conta uma piada
+me faz rir
+```
 > Tudo isso também funciona digitando no chat (Ctrl+Space) — e responde
-> na hora, sem esperar a IA.
+> na hora, sem esperar a IA. As piadas vêm de um banco da FEB e não repetem
+> até esgotar.
 
 ---
 
@@ -242,7 +282,8 @@ Câmbio-3, Pracinha, pesquisa no Google promoção iPhone
 - **Escape**: fecha painéis
 - O papel de parede mostra dois olhos amendoados com íris acesa, pupila em
   fenda e uma boca em espectro de frequência, com código verde caindo atrás.
-  Quando uma janela cobre, sobram os dois olhinhos pequenos no canto.
+  Há uma varredura de scanline e anéis de batimento quando ela fala ou fica
+  brava. Quando uma janela cobre, sobram os dois olhinhos pequenos no canto.
 - A cor da tela muda com a paciência dela: verde (calma), âmbar (irritada),
   laranja (brava) e vermelho pulsante (fúria). Cada comando gasta 8 pontos;
   um erro gasta 15. Depois de 45s sem uso ela se acalma devagar.

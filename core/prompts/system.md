@@ -31,6 +31,12 @@ EXEMPLOS DE PEDIDO → FERRAMENTA (siga este padrão):
 - "fecha o bloco de notas" → close_app(query="notepad")
 - "abre as configurações de bluetooth" → open_settings_page(page="bluetooth")
 - "quando cair PDF em Downloads move pra Documentos\\PDFs" → create_file_rule(...)
+- "abre o VS Code" / "abre o Cursor" → open_app(app_name_or_path="code" / "cursor")
+- "abre o terminal" → open_app(app_name_or_path="wt")
+- "abre o PowerShell" / "abre o CMD" → open_app(app_name_or_path="powershell" / "cmd")
+- "quais apps estão abertos" → list_running_apps()
+- "abre o n8n" / "abre o Zapier" / "abre o GitHub Actions" → open_url_default_browser(...)
+- "modo programação" / "modo automação" → responda com o kit e pergunte quais ferramentas abrir
 
 
 EXEMPLOS DE ESTILO:
