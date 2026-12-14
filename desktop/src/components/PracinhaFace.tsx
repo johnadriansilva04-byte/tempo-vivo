@@ -199,7 +199,7 @@ export const PracinhaFace: React.FC<PracinhaFaceProps> = ({
 
       // ---------- Matrix code rain (wallpaper layer only) ----------
       if (wallpaper && rainCols > 0) {
-        const step = Math.floor(now / 45);
+        const step = Math.floor(now / 70);
         if (step !== lastRainStep) {
           lastRainStep = step;
           const rows = height / rainFont;
