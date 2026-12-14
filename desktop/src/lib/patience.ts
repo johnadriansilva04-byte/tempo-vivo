@@ -89,6 +89,10 @@ export function usePatienceSync(owner: boolean): void {
         // Left alone for a while: she cools down slowly.
         if (Date.now() - last > 45000) adjustPatience(3);
       }, 15000);
+    } else {
+      // Storage events are not guaranteed between Electron windows; poll the
+      // shared value so the wallpaper always follows the main window.
+      timer = window.setInterval(apply, 2000);
     }
 
     return () => {
